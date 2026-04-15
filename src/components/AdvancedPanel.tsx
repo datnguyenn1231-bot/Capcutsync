@@ -1,0 +1,388 @@
+import { useEffect, useRef, useState } from 'react';
+import { transitionOptions } from '../data/advancedOptions';
+
+interface AdvancedPanelProps {
+  autoPreset: string;
+  onApplyAutoPreset: (preset: string) => void;
+  defaultImageDuration: number;
+  onDefaultImageDurationChange: (value: number) => void;
+  audioVolume: number;
+  onAudioVolumeChange: (value: number) => void;
+  videoSpeed: number;
+  onVideoSpeedChange: (value: number) => void;
+  transitionPreset: string;
+  onTransitionPresetChange: (value: string) => void;
+  transitionDuration: number;
+  onTransitionDurationChange: (value: number) => void;
+  filterPreset: string;
+  onFilterPresetChange: (value: string) => void;
+  effectPreset: string;
+  onEffectPresetChange: (value: string) => void;
+}
+
+type HelpKey =
+  | 'auto'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'filter'
+  | 'effect'
+  | 'transition'
+  | 'transition-duration';
+
+const autoPresets = [
+  { label: 'Tắt', value: 'custom' },
+  { label: 'Tự động', value: 'balanced' },
+  { label: 'Beat nhanh', value: 'beat' },
+  { label: 'Mượt', value: 'smooth' },
+  { label: 'Review', value: 'review' },
+];
+
+const imageDurationPresets = [3, 5, 7, 10];
+const audioVolumePresets = [
+  { label: 'Tắt', value: 0 },
+  { label: '50%', value: 0.5 },
+  { label: '80%', value: 0.8 },
+  { label: '100%', value: 1 },
+];
+const videoSpeedPresets = [0.8, 1, 1.15, 1.3];
+const filterPresets = [
+  { label: 'Tắt', value: 'none' },
+  { label: 'Lofi', value: 'lofi-ii' },
+  { label: 'VHS', value: 'vhs-iii' },
+  { label: 'Lạnh', value: 'cold-blue' },
+  { label: 'Retro', value: 'retro-industrial' },
+];
+const effectPresets = [
+  { label: 'Tắt', value: 'none' },
+  { label: 'Glitch', value: 'light-glitch' },
+  { label: 'Film', value: 'bw-film' },
+  { label: 'Glow', value: 'gold-glow' },
+  { label: 'Shake', value: 'shake-flash' },
+];
+const transitionDurationPresets = [0.3, 0.5, 0.8, 1];
+
+const helpContent: Record<HelpKey, { title: string; text: string }> = {
+  auto: {
+    title: 'Preset tự động',
+    text: 'Bấm một preset để app tự đặt nhanh Ảnh rời, Video, Audio, Filter, Effect, Chuyển và Độ dài theo kiểu dựng tương ứng. Chọn Tắt nếu muốn chỉnh tay từng dòng.',
+  },
+  image: {
+    title: 'Ảnh rời',
+    text: 'Chỉ áp dụng cho ảnh chưa có MP3 đi kèm hoặc chưa được căn thời lượng sẵn. Nếu ảnh đã khớp nhạc rồi thì dòng này gần như không cần chỉnh.',
+  },
+  video: {
+    title: 'Video',
+    text: 'Đây là tốc độ phát của video. 1.00x là giữ nguyên, cao hơn là chạy nhanh hơn, thấp hơn là chạy chậm hơn.',
+  },
+  audio: {
+    title: 'Audio',
+    text: 'Điều chỉnh âm lượng của MP3 hoặc audio được nhập vào project. Chọn Tắt nếu chỉ muốn lấy hình và video mà không dùng nhạc nền.',
+  },
+  filter: {
+    title: 'Filter',
+    text: 'Bộ lọc màu sẽ được áp lên clip sau khi import vào draft. Chọn Tắt nếu muốn giữ nguyên màu gốc của video.',
+  },
+  effect: {
+    title: 'Effect',
+    text: 'Hiệu ứng hình ảnh để tạo cảm giác glitch, film, glow hoặc rung khung hình. Chọn Tắt nếu muốn video sạch và đơn giản.',
+  },
+  transition: {
+    title: 'Chuyển',
+    text: 'Đây là kiểu chuyển cảnh giữa hai clip hoặc hai ảnh. Không chuyển cảnh là nối thẳng, còn các lựa chọn khác sẽ thêm hiệu ứng ở điểm cắt.',
+  },
+  'transition-duration': {
+    title: 'Độ dài',
+    text: 'Thời lượng của chuyển cảnh. Số càng lớn thì hiệu ứng chuyển càng rõ và kéo dài hơn ở giữa hai cảnh.',
+  },
+};
+
+function isActive(current: number, target: number) {
+  return Math.abs(current - target) < 0.001;
+}
+
+interface SettingLabelProps {
+  helpKey: HelpKey;
+  isOpen: boolean;
+  label: string;
+  onToggle: (key: HelpKey) => void;
+  subtle?: boolean;
+}
+
+function SettingLabel({
+  helpKey,
+  isOpen,
+  label,
+  onToggle,
+  subtle = false,
+}: SettingLabelProps) {
+  return (
+    <button
+      type="button"
+      className={`quick-settings-label-wrap ${isOpen ? 'open' : ''}`}
+      onClick={() => onToggle(helpKey)}
+      aria-expanded={isOpen}
+      aria-label={`Bấm để xem hướng dẫn ${label}`}
+      title={`Bấm để xem hướng dẫn ${label}`}
+    >
+      <span className={`quick-settings-label ${subtle ? 'subtle' : ''}`}>{label}</span>
+      <span className={`quick-help-toggle ${isOpen ? 'open' : ''}`} aria-hidden="true" />
+    </button>
+  );
+}
+
+interface HelpPopoverProps {
+  helpKey: HelpKey;
+}
+
+function HelpPopover({ helpKey }: HelpPopoverProps) {
+  const content = helpContent[helpKey];
+
+  return (
+    <div className="quick-help-popover" role="note">
+      <div className="quick-help-title">{content.title}</div>
+      <div className="quick-help-text">{content.text}</div>
+    </div>
+  );
+}
+
+export function AdvancedPanel({
+  autoPreset,
+  onApplyAutoPreset,
+  defaultImageDuration,
+  onDefaultImageDurationChange,
+  audioVolume,
+  onAudioVolumeChange,
+  videoSpeed,
+  onVideoSpeedChange,
+  transitionPreset,
+  onTransitionPresetChange,
+  transitionDuration,
+  onTransitionDurationChange,
+  filterPreset,
+  onFilterPresetChange,
+  effectPreset,
+  onEffectPresetChange,
+}: AdvancedPanelProps) {
+  const [openHelp, setOpenHelp] = useState<HelpKey | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    function handlePointerDown(event: MouseEvent) {
+      if (!panelRef.current?.contains(event.target as Node)) {
+        setOpenHelp(null);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpenHelp(null);
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleEscape);
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, []);
+
+  function toggleHelp(helpKey: HelpKey) {
+    setOpenHelp((current) => (current === helpKey ? null : helpKey));
+  }
+
+  return (
+    <section ref={panelRef} className="quick-settings">
+      <div className="quick-settings-row">
+        <SettingLabel
+          helpKey="auto"
+          isOpen={openHelp === 'auto'}
+          label="Auto"
+          onToggle={toggleHelp}
+        />
+        <div className="quick-chip-group">
+          {autoPresets.map((preset) => (
+            <button
+              key={preset.value}
+              type="button"
+              className={`quick-chip ${autoPreset === preset.value ? 'active' : ''}`}
+              onClick={() => onApplyAutoPreset(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        {openHelp === 'auto' && <HelpPopover helpKey="auto" />}
+      </div>
+
+      <div className="quick-settings-row">
+        <SettingLabel
+          helpKey="image"
+          isOpen={openHelp === 'image'}
+          label="Ảnh rời"
+          onToggle={toggleHelp}
+        />
+        <div className="quick-chip-group">
+          {imageDurationPresets.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className={`quick-chip ${isActive(defaultImageDuration, preset) ? 'active' : ''}`}
+              onClick={() => onDefaultImageDurationChange(preset)}
+            >
+              {preset}s
+            </button>
+          ))}
+        </div>
+        {openHelp === 'image' && <HelpPopover helpKey="image" />}
+      </div>
+
+      <div className="quick-settings-row">
+        <SettingLabel
+          helpKey="video"
+          isOpen={openHelp === 'video'}
+          label="Video"
+          onToggle={toggleHelp}
+        />
+        <div className="quick-chip-group">
+          {videoSpeedPresets.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className={`quick-chip ${isActive(videoSpeed, preset) ? 'active' : ''}`}
+              onClick={() => onVideoSpeedChange(preset)}
+            >
+              {preset.toFixed(2)}x
+            </button>
+          ))}
+        </div>
+        {openHelp === 'video' && <HelpPopover helpKey="video" />}
+      </div>
+
+      <div className="quick-settings-row">
+        <SettingLabel
+          helpKey="audio"
+          isOpen={openHelp === 'audio'}
+          label="Audio"
+          onToggle={toggleHelp}
+        />
+        <div className="quick-chip-group">
+          {audioVolumePresets.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className={`quick-chip ${isActive(audioVolume, preset.value) ? 'active' : ''}`}
+              onClick={() => onAudioVolumeChange(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        {openHelp === 'audio' && <HelpPopover helpKey="audio" />}
+      </div>
+
+      <div className="quick-settings-row">
+        <SettingLabel
+          helpKey="filter"
+          isOpen={openHelp === 'filter'}
+          label="Filter"
+          onToggle={toggleHelp}
+        />
+        <div className="quick-chip-group">
+          {filterPresets.map((preset) => (
+            <button
+              key={preset.value}
+              type="button"
+              className={`quick-chip ${filterPreset === preset.value ? 'active' : ''}`}
+              onClick={() => onFilterPresetChange(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        {openHelp === 'filter' && <HelpPopover helpKey="filter" />}
+      </div>
+
+      <div className="quick-settings-row">
+        <SettingLabel
+          helpKey="effect"
+          isOpen={openHelp === 'effect'}
+          label="Effect"
+          onToggle={toggleHelp}
+        />
+        <div className="quick-chip-group">
+          {effectPresets.map((preset) => (
+            <button
+              key={preset.value}
+              type="button"
+              className={`quick-chip ${effectPreset === preset.value ? 'active' : ''}`}
+              onClick={() => onEffectPresetChange(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        {openHelp === 'effect' && <HelpPopover helpKey="effect" />}
+      </div>
+
+      <div className="quick-settings-row quick-settings-row-stack">
+        <div className="quick-settings-inline">
+          <SettingLabel
+            helpKey="transition"
+            isOpen={openHelp === 'transition'}
+            label="Chuyển"
+            onToggle={toggleHelp}
+          />
+          <div className="quick-chip-group">
+            {transitionOptions.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={`quick-chip ${transitionPreset === option.value ? 'active' : ''}`}
+                title={option.hint}
+                onClick={() => {
+                  onTransitionPresetChange(option.value);
+                  if (option.defaultDuration > 0) {
+                    onTransitionDurationChange(option.defaultDuration);
+                  }
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {openHelp === 'transition' && <HelpPopover helpKey="transition" />}
+        </div>
+
+        {transitionPreset !== 'none' && (
+          <div className="quick-settings-inline quick-settings-inline-duration">
+            <SettingLabel
+              helpKey="transition-duration"
+              isOpen={openHelp === 'transition-duration'}
+              label="Độ dài"
+              onToggle={toggleHelp}
+              subtle
+            />
+            <div className="quick-chip-group">
+              {transitionDurationPresets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className={`quick-chip subtle ${isActive(transitionDuration, preset) ? 'active' : ''}`}
+                  onClick={() => onTransitionDurationChange(preset)}
+                >
+                  {preset.toFixed(1)}s
+                </button>
+              ))}
+            </div>
+            {openHelp === 'transition-duration' && (
+              <HelpPopover helpKey="transition-duration" />
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

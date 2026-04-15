@@ -1,0 +1,38 @@
+[package]
+name = "capcutsync"
+version = "1.0.0"
+description = "CapCut Sync Tool — Ghép ảnh/video + MP3 → Project CapCut"
+authors = ["AuraSplit"]
+edition = "2021"
+
+[lib]
+name = "capcutsync_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+tokio = { version = "1", features = ["full"] }
+log = "0.4"
+env_logger = "0.11"
+dirs = "5"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "tiff"] }
+once_cell = "1"
+
+# Audio/Video duration parsing — use 'all' to cover mp3/aac/wav/mp4/ogg/flac
+symphonia = { version = "0.5", features = ["all"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+opt-level = 3
