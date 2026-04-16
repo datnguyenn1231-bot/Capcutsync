@@ -18,6 +18,13 @@ interface AdvancedPanelProps {
   onFilterPresetChange: (value: string) => void;
   effectPreset: string;
   onEffectPresetChange: (value: string) => void;
+  // New advanced props
+  animationIn: string;
+  onAnimationInChange: (value: string) => void;
+  animationOut: string;
+  onAnimationOutChange: (value: string) => void;
+  animationLoop: string;
+  onAnimationLoopChange: (value: string) => void;
 }
 
 type HelpKey =
@@ -28,7 +35,10 @@ type HelpKey =
   | 'filter'
   | 'effect'
   | 'transition'
-  | 'transition-duration';
+  | 'transition-duration'
+  | 'anim-in'
+  | 'anim-out'
+  | 'anim-loop';
 
 const autoPresets = [
   { label: 'Tắt', value: 'custom' },
@@ -62,6 +72,31 @@ const effectPresets = [
 ];
 const transitionDurationPresets = [0.3, 0.5, 0.8, 1];
 
+// Animation presets — mirrors materials.rs
+const animInPresets = [
+  { label: 'Tắt', value: 'none' },
+  { label: 'Fade In', value: 'fade-in' },
+  { label: 'Zoom In', value: 'zoom-in' },
+  { label: 'Trượt ←', value: 'slide-left-in' },
+  { label: 'Trượt ↑', value: 'slide-up-in' },
+  { label: 'Blur In', value: 'blur-in' },
+];
+
+const animOutPresets = [
+  { label: 'Tắt', value: 'none' },
+  { label: 'Fade Out', value: 'fade-out' },
+  { label: 'Zoom Out', value: 'zoom-out' },
+  { label: 'Trượt ←', value: 'slide-left-out' },
+  { label: 'Trượt ↑', value: 'slide-up-out' },
+];
+
+const animLoopPresets = [
+  { label: 'Tắt', value: 'none' },
+  { label: 'Thở', value: 'breathe' },
+  { label: 'Lơ lửng', value: 'float' },
+  { label: 'Rung', value: 'shake' },
+];
+
 const helpContent: Record<HelpKey, { title: string; text: string }> = {
   auto: {
     title: 'Preset tự động',
@@ -94,6 +129,18 @@ const helpContent: Record<HelpKey, { title: string; text: string }> = {
   'transition-duration': {
     title: 'Độ dài',
     text: 'Thời lượng của chuyển cảnh. Số càng lớn thì hiệu ứng chuyển càng rõ và kéo dài hơn ở giữa hai cảnh.',
+  },
+  'anim-in': {
+    title: 'Hiệu ứng vào',
+    text: 'Animation lúc clip xuất hiện. Fade In mượt nhất, Zoom In gây chú ý, Slide để tạo chuyển động. Áp lên mọi clip khi tạo project.',
+  },
+  'anim-out': {
+    title: 'Hiệu ứng ra',
+    text: 'Animation lúc clip kết thúc trước khi chuyển sang clip tiếp theo. Kết hợp với Anim Vào để tạo cảm giác chuyên nghiệp.',
+  },
+  'anim-loop': {
+    title: 'Animation lặp',
+    text: 'Hiệu ứng chạy liên tục trong suốt clip. Thở (Breathe) zoom nhẹ, Lơ lửng (Float) dịch chuyển, Rung (Shake) tạo động.',
   },
 };
 
@@ -163,6 +210,12 @@ export function AdvancedPanel({
   onFilterPresetChange,
   effectPreset,
   onEffectPresetChange,
+  animationIn,
+  onAnimationInChange,
+  animationOut,
+  onAnimationOutChange,
+  animationLoop,
+  onAnimationLoopChange,
 }: AdvancedPanelProps) {
   const [openHelp, setOpenHelp] = useState<HelpKey | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -327,6 +380,74 @@ export function AdvancedPanel({
         {openHelp === 'effect' && <HelpPopover helpKey="effect" />}
       </div>
 
+      {/* ── Animations ── */}
+      <div className="quick-settings-row">
+        <SettingLabel
+          helpKey="anim-in"
+          isOpen={openHelp === 'anim-in'}
+          label="Anim Vào"
+          onToggle={toggleHelp}
+        />
+        <div className="quick-chip-group">
+          {animInPresets.map((preset) => (
+            <button
+              key={preset.value}
+              type="button"
+              className={`quick-chip ${animationIn === preset.value ? 'active' : ''}`}
+              onClick={() => onAnimationInChange(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        {openHelp === 'anim-in' && <HelpPopover helpKey="anim-in" />}
+      </div>
+
+      <div className="quick-settings-row">
+        <SettingLabel
+          helpKey="anim-out"
+          isOpen={openHelp === 'anim-out'}
+          label="Anim Ra"
+          onToggle={toggleHelp}
+        />
+        <div className="quick-chip-group">
+          {animOutPresets.map((preset) => (
+            <button
+              key={preset.value}
+              type="button"
+              className={`quick-chip ${animationOut === preset.value ? 'active' : ''}`}
+              onClick={() => onAnimationOutChange(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        {openHelp === 'anim-out' && <HelpPopover helpKey="anim-out" />}
+      </div>
+
+      <div className="quick-settings-row">
+        <SettingLabel
+          helpKey="anim-loop"
+          isOpen={openHelp === 'anim-loop'}
+          label="Anim Lặp"
+          onToggle={toggleHelp}
+        />
+        <div className="quick-chip-group">
+          {animLoopPresets.map((preset) => (
+            <button
+              key={preset.value}
+              type="button"
+              className={`quick-chip ${animationLoop === preset.value ? 'active' : ''}`}
+              onClick={() => onAnimationLoopChange(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        {openHelp === 'anim-loop' && <HelpPopover helpKey="anim-loop" />}
+      </div>
+
+      {/* ── Transitions ── */}
       <div className="quick-settings-row quick-settings-row-stack">
         <div className="quick-settings-inline">
           <SettingLabel

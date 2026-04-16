@@ -40,6 +40,9 @@ export function useProjectBuilder() {
   const [effectPreset, setEffectPresetState] = useState('none');
   const [transitionPreset, setTransitionPresetState] = useState('blend');
   const [transitionDuration, setTransitionDurationState] = useState(0.8);
+  const [animationIn, setAnimationInState] = useState('none');
+  const [animationOut, setAnimationOutState] = useState('none');
+  const [animationLoop, setAnimationLoopState] = useState('none');
   const [logs, setLogs] = useState<string[]>([]);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [isBuilding, setIsBuilding] = useState(false);
@@ -132,6 +135,30 @@ export function useProjectBuilder() {
     [markCustom],
   );
 
+  const setAnimationIn = useCallback(
+    (value: string) => {
+      markCustom();
+      setAnimationInState(value);
+    },
+    [markCustom],
+  );
+
+  const setAnimationOut = useCallback(
+    (value: string) => {
+      markCustom();
+      setAnimationOutState(value);
+    },
+    [markCustom],
+  );
+
+  const setAnimationLoop = useCallback(
+    (value: string) => {
+      markCustom();
+      setAnimationLoopState(value);
+    },
+    [markCustom],
+  );
+
   const applyAutoPreset = useCallback(
     (preset: string) => {
       setAutoPreset(preset);
@@ -148,6 +175,9 @@ export function useProjectBuilder() {
           setEffectPresetState('light-glitch');
           setTransitionPresetState('flash-white');
           setTransitionDurationState(0.3);
+          setAnimationInState('zoom-in');
+          setAnimationOutState('none');
+          setAnimationLoopState('shake');
           break;
         case 'smooth':
           setDefaultImageDurationState(5);
@@ -157,6 +187,9 @@ export function useProjectBuilder() {
           setEffectPresetState('gold-glow');
           setTransitionPresetState('blend');
           setTransitionDurationState(0.8);
+          setAnimationInState('fade-in');
+          setAnimationOutState('fade-out');
+          setAnimationLoopState('breathe');
           break;
         case 'review':
           setDefaultImageDurationState(5);
@@ -166,6 +199,9 @@ export function useProjectBuilder() {
           setEffectPresetState('none');
           setTransitionPresetState('slide-left');
           setTransitionDurationState(0.5);
+          setAnimationInState('slide-left-in');
+          setAnimationOutState('none');
+          setAnimationLoopState('none');
           break;
         case 'balanced':
         default:
@@ -176,6 +212,9 @@ export function useProjectBuilder() {
           setEffectPresetState('none');
           setTransitionPresetState('blend');
           setTransitionDurationState(0.8);
+          setAnimationInState('none');
+          setAnimationOutState('none');
+          setAnimationLoopState('none');
           break;
       }
 
@@ -362,6 +401,9 @@ export function useProjectBuilder() {
         transition_duration_s: transitionDuration,
         filter_preset: filterPreset === 'none' ? '' : filterPreset,
         effect_preset: effectPreset === 'none' ? '' : effectPreset,
+        animation_in: animationIn === 'none' ? '' : animationIn,
+        animation_out: animationOut === 'none' ? '' : animationOut,
+        animation_loop: animationLoop === 'none' ? '' : animationLoop,
       };
 
       const result = await invoke<BuildResult>('build_project', { request });
@@ -394,6 +436,9 @@ export function useProjectBuilder() {
     effectPreset,
     transitionPreset,
     transitionDuration,
+    animationIn,
+    animationOut,
+    animationLoop,
     autoPreset,
   ]);
 
@@ -445,6 +490,12 @@ export function useProjectBuilder() {
     setTransitionPreset,
     transitionDuration,
     setTransitionDuration,
+    animationIn,
+    setAnimationIn,
+    animationOut,
+    setAnimationOut,
+    animationLoop,
+    setAnimationLoop,
     logs,
     progress,
     isBuilding,

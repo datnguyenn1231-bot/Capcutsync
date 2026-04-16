@@ -2,10 +2,21 @@
 
 mod capcut;
 mod commands;
+mod http_server;
 mod media;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Start the embedded HTTP server in background (port 30000)
+    // This replaces the Python FastAPI server
+    std::thread::spawn(|| {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("Failed to create tokio runtime for HTTP server");
+        rt.block_on(http_server::start_server());
+    });
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -33,6 +44,8 @@ pub fn run() {
             commands::local_api::add_masks,
             commands::local_api::add_keyframes,
             commands::local_api::add_text_style,
+            commands::local_api::scan_drafts,
+            commands::local_api::delete_draft,
             commands::local_api::easy_create_material,
             commands::local_api::get_text_animations,
             commands::local_api::get_image_animations,

@@ -1731,6 +1731,81 @@ pub fn get_draft(request: DraftRefRequest) -> Result<DraftSnapshot, String> {
     snapshot_from_state(&state)
 }
 
+#[derive(Serialize)]
+pub struct LocalDraftInfo {
+    pub id: String,
+    pub name: String,
+    pub folder_path: String,
+    pub cover_path: String,
+    pub duration_us: u64,
+    pub created: u64,
+    pub modified: u64,
+}
+
+#[tauri::command]
+pub fn scan_drafts(draft_folder: String) -> Result<Vec<LocalDraftInfo>, String> {
+    let draft_store = ensure_draft_store(&draft_folder)?;
+    let mut drafts = Vec::new();
+
+    if let Ok(entries) = fs::read_dir(&draft_store) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            
+            let meta_path = path.join("draft_meta_info.json");
+            if !meta_path.exists() {
+                continue;
+            }
+
+            if let Ok(content) = fs::read_to_string(&meta_path) {
+                if let Ok(meta) = serde_json::from_str::<Value>(&content) {
+                    let id = meta.get("draft_id").and_then(Value::as_str).unwrap_or_default().to_string();
+                    let name = meta.get("draft_name").and_then(Value::as_str).unwrap_or_default().to_string();
+                    let folder_path = forward_slash(&path.to_string_lossy());
+                    let cover = meta.get("draft_cover").and_then(Value::as_str).unwrap_or_default().to_string();
+                    
+                    let duration_us = meta.get("draft_duration").and_then(Value::as_u64).unwrap_or(0);
+                    
+                    let created = entry
+                        .metadata()
+                        .and_then(|m| m.created())
+                        .map(|t| t.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs())
+                        .unwrap_or(0);
+                        
+                    let modified = meta.get("tm_draft_modified").and_then(Value::as_u64).unwrap_or(0) / 1000;
+
+                    drafts.push(LocalDraftInfo {
+                        id,
+                        name,
+                        folder_path,
+                        cover_path: cover,
+                        duration_us,
+                        created,
+                        modified,
+                    });
+                }
+            }
+        }
+    }
+
+    drafts.sort_by(|a, b| b.modified.cmp(&a.modified));
+    Ok(drafts)
+}
+
+#[tauri::command]
+pub fn delete_draft(folder_path: String) -> Result<(), String> {
+    let path = PathBuf::from(folder_path);
+    if path.is_dir() {
+        fs::remove_dir_all(&path).map_err(|e| format!("Lỗi xóa thư mục {}: {}", path.display(), e))?;
+    }
+    // Also try to remove from root meta if needed
+    // But CapCut will auto-repair root meta usually
+    Ok(())
+}
+
+
 #[tauri::command]
 pub fn add_videos(request: AddVideosRequest) -> Result<AddMediaResult, String> {
     let mut state = load_draft_state(&request.draft_url)?;

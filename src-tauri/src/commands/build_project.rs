@@ -81,6 +81,12 @@ pub struct BuildRequest {
     pub filter_intensity: f64,
     #[serde(default)]
     pub effect_preset: String,
+    #[serde(default)]
+    pub animation_in: String,
+    #[serde(default)]
+    pub animation_out: String,
+    #[serde(default)]
+    pub animation_loop: String,
 }
 
 #[derive(Deserialize)]
@@ -243,6 +249,56 @@ fn sort_natural(files: &mut [String]) {
     files.sort_by(|a, b| natural_sort_key(a).cmp(&natural_sort_key(b)));
 }
 
+fn attach_animations(
+    seg: &mut serde_json::Value,
+    duration: u64,
+    anim_in: Option<materials::AnimationPreset>,
+    anim_out: Option<materials::AnimationPreset>,
+    anim_loop: Option<materials::AnimationPreset>,
+    animation_mats: &mut Vec<serde_json::Value>
+) {
+    if anim_in.is_none() && anim_out.is_none() && anim_loop.is_none() {
+        return;
+    }
+    let mut entries = Vec::new();
+    if let Some(p) = anim_in {
+        entries.push(materials::AnimationEntry {
+            name: p.name.to_string(),
+            effect_id: p.effect_id.to_string(),
+            resource_id: p.resource_id.to_string(),
+            anim_type: p.anim_type.to_string(),
+            start: 0,
+            duration: p.default_duration_us.min(duration),
+        });
+    }
+    if let Some(p) = anim_out {
+        let d = p.default_duration_us.min(duration);
+        entries.push(materials::AnimationEntry {
+            name: p.name.to_string(),
+            effect_id: p.effect_id.to_string(),
+            resource_id: p.resource_id.to_string(),
+            anim_type: p.anim_type.to_string(),
+            start: duration.saturating_sub(d),
+            duration: d,
+        });
+    }
+    if let Some(p) = anim_loop {
+        entries.push(materials::AnimationEntry {
+            name: p.name.to_string(),
+            effect_id: p.effect_id.to_string(),
+            resource_id: p.resource_id.to_string(),
+            anim_type: p.anim_type.to_string(),
+            start: 0,
+            duration: p.default_duration_us.min(duration),
+        });
+    }
+    if !entries.is_empty() {
+        let (id, mat) = materials::make_animation_material(entries);
+        animation_mats.push(mat);
+        materials::attach_extra_material(seg, &id);
+    }
+}
+
 /// Write the auxiliary CapCut files that the desktop app expects
 fn write_auxiliary_files(folder: &Path) {
     // attachment_pc_common.json
@@ -281,6 +337,10 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
     let filter_preset = materials::find_filter_preset(&request.filter_preset);
     let effect_preset = materials::find_effect_preset(&request.effect_preset);
     let filter_intensity = clamp(request.filter_intensity, 0.0, 1.0);
+    
+    let anim_in = materials::find_animation_preset(&request.animation_in);
+    let anim_out = materials::find_animation_preset(&request.animation_out);
+    let anim_loop = materials::find_animation_preset(&request.animation_loop);
 
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -312,6 +372,7 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
     let mut speed_mats = Vec::new();
     let mut filter_mats = Vec::new();
     let mut effect_mats = Vec::new();
+    let mut animation_mats = Vec::new();
     let mut vid_segs = Vec::new();
     let mut aud_segs = Vec::new();
     let filter_segs = Vec::new();
@@ -358,7 +419,7 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
                     ),
                 );
 
-                let (vid_seg, _vid_speed_id, vid_speed_mat) = materials::make_video_segment(
+                let (mut vid_seg, _vid_speed_id, vid_speed_mat) = materials::make_video_segment(
                     &vmid,
                     segment_source_dur,
                     segment_target_dur,
@@ -366,6 +427,7 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
                     1.0,
                     video_speed,
                 );
+                attach_animations(&mut vid_seg, segment_target_dur, anim_in, anim_out, anim_loop, &mut animation_mats);
                 vid_segs.push(vid_seg);
                 speed_mats.push(vid_speed_mat);
                 cursor += segment_target_dur;
@@ -385,7 +447,7 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
                     ),
                 );
 
-                let (vid_seg, _vid_speed_id, vid_speed_mat) = materials::make_video_segment(
+                let (mut vid_seg, _vid_speed_id, vid_speed_mat) = materials::make_video_segment(
                     &vmid,
                     segment_source_dur,
                     segment_target_dur,
@@ -393,6 +455,7 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
                     1.0,
                     video_speed,
                 );
+                attach_animations(&mut vid_seg, segment_target_dur, anim_in, anim_out, anim_loop, &mut animation_mats);
                 vid_segs.push(vid_seg);
                 speed_mats.push(vid_speed_mat);
                 cursor += segment_target_dur;
@@ -410,8 +473,9 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
             let (w, h) = img::get_dimensions(media);
             let (vmid, vm) = materials::make_video_material(media, dur, false, w, h);
             vid_mats.push(vm);
-            let (vid_seg, _vid_speed_id, vid_speed_mat) =
+            let (mut vid_seg, _vid_speed_id, vid_speed_mat) =
                 materials::make_video_segment(&vmid, dur, dur, cursor, 1.0, 1.0);
+            attach_animations(&mut vid_seg, dur, anim_in, anim_out, anim_loop, &mut animation_mats);
             vid_segs.push(vid_seg);
             speed_mats.push(vid_speed_mat);
 
@@ -579,6 +643,11 @@ pub async fn build_project(app: AppHandle, request: BuildRequest) -> Result<Buil
     build_project_internal(Some(&app), request)
 }
 
+/// Sync version for HTTP server (no Tauri AppHandle / events)
+pub fn build_project_sync(request: BuildRequest) -> Result<BuildResult, String> {
+    build_project_internal(None, request)
+}
+
 #[tauri::command]
 pub async fn quick_create_local(app: AppHandle, request: QuickCreateLocalRequest) -> Result<BuildResult, String> {
     let detected = crate::commands::scan::auto_detect_inputs(request.paths);
@@ -600,6 +669,9 @@ pub async fn quick_create_local(app: AppHandle, request: QuickCreateLocalRequest
         filter_preset: request.filter_preset,
         filter_intensity: request.filter_intensity,
         effect_preset: request.effect_preset,
+        animation_in: String::new(),
+        animation_out: String::new(),
+        animation_loop: String::new(),
     };
 
     emit_log(
@@ -659,6 +731,9 @@ pub async fn quick_create_project_folders(
             filter_preset: request.filter_preset.clone(),
             filter_intensity: request.filter_intensity,
             effect_preset: request.effect_preset.clone(),
+            animation_in: String::new(),
+            animation_out: String::new(),
+            animation_loop: String::new(),
         };
 
         match build_project_internal(Some(&app), build_request) {

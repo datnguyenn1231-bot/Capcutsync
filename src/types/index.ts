@@ -26,6 +26,9 @@ export interface BuildRequest {
   filter_preset?: string;
   filter_intensity?: number;
   effect_preset?: string;
+  animation_in?: string;
+  animation_out?: string;
+  animation_loop?: string;
 }
 
 export interface BuildResult {
@@ -84,3 +87,39 @@ export interface BatchBuildResult {
   created_count: number;
   skipped_count: number;
 }
+
+// ── Auto Export Types ──
+
+export interface AutoExportRequest {
+  draft_name: string;
+  output_path?: string;
+  app_type?: string;
+  resolution?: string;
+  framerate?: string;
+  timeout?: number;
+  shutdown_after?: boolean;
+  shutdown_delay?: number;
+}
+
+export interface ExportProgress {
+  status: string;
+  progress: number;
+  message?: string;
+  output_path?: string;
+}
+
+// ── Draft Manager Types ──
+
+export interface DraftInfo {
+  id: string;
+  name: string;
+  folder_path: string;
+  cover_path: string;
+  duration_us: number;
+  created: number;
+  modified: number;
+}
+
+// ── App Tab ──
+
+export type AppTab = 'builder' | 'export' | 'drafts';
