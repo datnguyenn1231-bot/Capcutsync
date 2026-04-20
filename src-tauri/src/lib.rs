@@ -31,6 +31,7 @@ pub fn run() {
             commands::build_project::get_filters,
             commands::build_project::get_effects,
             commands::build_project::get_transitions,
+            commands::build_project::check_cache_status,
             commands::local_api::create_draft,
             commands::local_api::save_draft,
             commands::local_api::get_draft,

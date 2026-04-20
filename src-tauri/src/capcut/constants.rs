@@ -70,6 +70,48 @@ pub fn forward_slash(path: &str) -> String {
     }
 }
 
+/// Resolve the local cache path for a CapCut effect/transition/filter resource.
+/// CapCut stores downloaded resources at:
+///   %LOCALAPPDATA%/CapCut/User Data/Cache/effect/{resource_id}/{hash_subfolder}
+/// Returns the full forward-slash path if found, or empty string if not cached.
+pub fn resolve_effect_cache_path(resource_id: &str) -> String {
+    if resource_id.is_empty() {
+        return String::new();
+    }
+
+    let local = match std::env::var("LOCALAPPDATA") {
+        Ok(val) => val,
+        Err(_) => return String::new(),
+    };
+
+    let effect_dir = PathBuf::from(&local)
+        .join("CapCut")
+        .join("User Data")
+        .join("Cache")
+        .join("effect")
+        .join(resource_id);
+
+    if !effect_dir.is_dir() {
+        return String::new();
+    }
+
+    // Find the first subdirectory (the hash folder containing the actual resource files)
+    if let Ok(entries) = std::fs::read_dir(&effect_dir) {
+        for entry in entries.flatten() {
+            if entry.path().is_dir() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                // Skip temporary folders
+                if name.ends_with("_tmp") {
+                    continue;
+                }
+                return forward_slash(&entry.path().to_string_lossy());
+            }
+        }
+    }
+
+    String::new()
+}
+
 /// Get Projects root (parent of com.lveditor.draft) from a draft folder path
 pub fn get_projects_root(draft_folder: &str) -> String {
     let path = PathBuf::from(draft_folder);

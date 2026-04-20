@@ -2,9 +2,11 @@
 /// Uses Python UI automation to export drafts from CapCut/Jianying
 use serde::{Deserialize, Serialize};
 use std::io::BufRead;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter};
+use tauri::path::BaseDirectory;
+use tauri::{AppHandle, Emitter, Manager};
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -13,6 +15,8 @@ use std::os::windows::process::CommandExt;
 pub struct AutoExportRequest {
     /// Name of the draft to export (must match the name shown in CapCut/Jianying home)
     pub draft_name: String,
+    /// Fallback rank in the home page list when selector-based lookup fails
+    pub draft_rank: Option<u32>,
     /// Output file path (optional - uses default if empty)
     pub output_path: Option<String>,
     /// "jianying" or "capcut"
@@ -41,43 +45,75 @@ pub struct ExportProgress {
 static EXPORT_PROCESS: once_cell::sync::Lazy<Mutex<Option<u32>>> =
     once_cell::sync::Lazy::new(|| Mutex::new(None));
 
-/// Find the bundled Python script path
-fn find_script() -> Result<String, String> {
-    // Check next to the executable first
-    if let Ok(exe) = std::env::current_exe() {
-        let dir = exe.parent().unwrap_or(std::path::Path::new("."));
-        // Development: check src-tauri/scripts/
-        let dev_path = dir
-            .join("..")
-            .join("scripts")
-            .join("export_controller.py");
-        if dev_path.exists() {
-            return Ok(dev_path.to_string_lossy().to_string());
-        }
-        // Production: check next to exe
-        let prod_path = dir.join("scripts").join("export_controller.py");
-        if prod_path.exists() {
-            return Ok(prod_path.to_string_lossy().to_string());
+enum ExportController {
+    PythonScript(PathBuf),
+    BundledExe(PathBuf),
+}
+
+fn dev_script_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("scripts")
+        .join("export_controller.py")
+}
+
+fn bundled_helper_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .resolve(
+            "scripts/export_controller/export_controller.exe",
+            BaseDirectory::Resource,
+        )
+        .map_err(|e| format!("Failed to resolve bundled export helper: {}", e))
+}
+
+/// Resolve the export controller for the current environment.
+/// Debug builds run the Python source directly; bundled releases run the packaged helper EXE.
+fn resolve_export_controller(app: &AppHandle) -> Result<ExportController, String> {
+    #[cfg(debug_assertions)]
+    {
+        let dev_script = dev_script_path();
+        if dev_script.exists() {
+            return Ok(ExportController::PythonScript(dev_script));
         }
     }
-    // Fallback: relative path
-    let fallback = std::path::Path::new("scripts/export_controller.py");
-    if fallback.exists() {
-        return Ok(fallback.to_string_lossy().to_string());
+
+    let bundled_helper = bundled_helper_path(app)?;
+    if bundled_helper.exists() {
+        return Ok(ExportController::BundledExe(bundled_helper));
     }
-    Err("export_controller.py not found. Place it in src-tauri/scripts/".to_string())
+
+    let dev_script = dev_script_path();
+    if dev_script.exists() {
+        return Ok(ExportController::PythonScript(dev_script));
+    }
+
+    Err(format!(
+        "export_controller helper not found. Expected '{}' for development or '{}' after running scripts/build-helper.ps1.",
+        dev_script.display(),
+        bundled_helper.display()
+    ))
 }
 
 #[tauri::command]
 pub async fn auto_export(app: AppHandle, request: AutoExportRequest) -> Result<String, String> {
-    let script_path = find_script()?;
+    let controller = resolve_export_controller(&app)?;
     let app_type = request.app_type.as_deref().unwrap_or("jianying");
     let timeout = request.timeout.unwrap_or(1200);
 
-    let mut cmd = Command::new("python");
-    cmd.arg(&script_path)
-        .arg("--draft")
+    let mut cmd = match &controller {
+        ExportController::BundledExe(path) => Command::new(path),
+        ExportController::PythonScript(path) => {
+            let mut cmd = Command::new("python");
+            cmd.arg(path);
+            cmd.env("PYTHONIOENCODING", "utf-8")
+                .env("PYTHONUTF8", "1");
+            cmd
+        }
+    };
+
+    cmd.arg("--draft")
         .arg(&request.draft_name)
+        .arg("--rank")
+        .arg(request.draft_rank.unwrap_or(0).to_string())
         .arg("--app")
         .arg(app_type)
         .arg("--timeout")
@@ -105,10 +141,11 @@ pub async fn auto_export(app: AppHandle, request: AutoExportRequest) -> Result<S
     }
 
     let mut child = cmd.spawn().map_err(|e| {
-        format!(
-            "Failed to start Python. Make sure Python is installed and in PATH. Error: {}",
-            e
-        )
+        let controller_name = match &controller {
+            ExportController::BundledExe(path) => path.display().to_string(),
+            ExportController::PythonScript(path) => format!("python {}", path.display()),
+        };
+        format!("Failed to start export controller ({}). Error: {}", controller_name, e)
     })?;
 
     // Store PID for cancellation

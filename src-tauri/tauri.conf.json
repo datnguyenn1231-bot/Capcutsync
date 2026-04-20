@@ -24,12 +24,15 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' http://localhost:30000 http://127.0.0.1:30000 https://capcut-mate.jcaigc.cn https://cm.jcaigc.cn; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:"
+      "csp": "default-src 'self'; connect-src 'self' http://localhost:30000 http://127.0.0.1:30000 https://capcut-mate.jcaigc.cn https://cm.jcaigc.cn; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://img.vietqr.io"
     }
   },
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "resources": {
+      "bundled/export_controller/": "scripts/export_controller/"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -39,7 +42,7 @@
     ],
     "windows": {
       "webviewInstallMode": {
-        "type": "downloadBootstrapper"
+        "type": "embedBootstrapper"
       },
       "nsis": {
         "installMode": "both",

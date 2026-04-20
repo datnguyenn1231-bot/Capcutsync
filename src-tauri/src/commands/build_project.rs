@@ -1,12 +1,13 @@
 /// Build project command - core draft creation logic
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
-use crate::capcut::constants::{get_projects_root, is_video};
+use crate::capcut::constants::{get_projects_root, is_video, resolve_effect_cache_path};
 use crate::capcut::{draft_content, draft_meta, materials, root_meta};
 use crate::media::{audio, img, video};
 
@@ -57,6 +58,14 @@ fn default_filter_intensity() -> f64 {
     1.0
 }
 
+fn default_audio_fade_s() -> f64 {
+    0.0
+}
+
+fn default_bgm_volume() -> f64 {
+    0.5
+}
+
 #[derive(Deserialize, Clone)]
 pub struct BuildRequest {
     #[serde(default)]
@@ -87,6 +96,18 @@ pub struct BuildRequest {
     pub animation_out: String,
     #[serde(default)]
     pub animation_loop: String,
+    #[serde(default = "default_audio_fade_s")]
+    pub audio_fade_in_s: f64,
+    #[serde(default = "default_audio_fade_s")]
+    pub audio_fade_out_s: f64,
+    #[serde(default)]
+    pub audio_effect_preset: String,
+    #[serde(default)]
+    pub srt_file: String,
+    #[serde(default)]
+    pub bgm_file: String,
+    #[serde(default = "default_bgm_volume")]
+    pub bgm_volume: f64,
 }
 
 #[derive(Deserialize)]
@@ -110,6 +131,178 @@ pub struct QuickCreateLocalRequest {
     pub filter_intensity: f64,
     #[serde(default)]
     pub effect_preset: String,
+    #[serde(default)]
+    pub animation_in: String,
+    #[serde(default)]
+    pub animation_out: String,
+    #[serde(default)]
+    pub animation_loop: String,
+    #[serde(default = "default_audio_fade_s")]
+    pub audio_fade_in_s: f64,
+    #[serde(default = "default_audio_fade_s")]
+    pub audio_fade_out_s: f64,
+    #[serde(default)]
+    pub audio_effect_preset: String,
+    #[serde(default)]
+    pub srt_file: String,
+    #[serde(default)]
+    pub bgm_file: String,
+    #[serde(default = "default_bgm_volume")]
+    pub bgm_volume: f64,
+}
+
+#[derive(Clone)]
+struct SrtEntry {
+    start_us: u64,
+    end_us: u64,
+    text: String,
+}
+
+/// Parse SRT timestamp "HH:MM:SS,mmm" → microseconds
+fn parse_srt_timestamp(ts: &str) -> Option<u64> {
+    let ts = ts.trim();
+    let parts: Vec<&str> = ts.split(':').collect();
+    if parts.len() != 3 { return None; }
+    let h: u64 = parts[0].parse().ok()?;
+    let m: u64 = parts[1].parse().ok()?;
+    let sec_parts: Vec<&str> = parts[2].split(',').collect();
+    if sec_parts.len() != 2 { return None; }
+    let s: u64 = sec_parts[0].parse().ok()?;
+    let ms: u64 = sec_parts[1].parse().ok()?;
+    Some((h * 3600 + m * 60 + s) * 1_000_000 + ms * 1_000)
+}
+
+/// Parse SRT file → Vec<SrtEntry>
+fn parse_srt(path: &str) -> Result<Vec<SrtEntry>, String> {
+    let content = fs::read_to_string(path)
+        .map_err(|e| format!("Cannot read SRT file: {e}"))?;
+    let mut entries = Vec::new();
+    let mut lines = content.lines().peekable();
+
+    while lines.peek().is_some() {
+        // Skip empty lines and sequence numbers
+        while let Some(line) = lines.peek() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.parse::<u32>().is_ok() {
+                lines.next();
+            } else {
+                break;
+            }
+        }
+
+        // Timestamp line: "00:00:01,000 --> 00:00:05,000"
+        let Some(ts_line) = lines.next() else { break; };
+        let arrow_parts: Vec<&str> = ts_line.split("-->").collect();
+        if arrow_parts.len() != 2 { continue; }
+        let Some(start_us) = parse_srt_timestamp(arrow_parts[0]) else { continue; };
+        let Some(end_us) = parse_srt_timestamp(arrow_parts[1]) else { continue; };
+
+        // Text lines (until empty line or EOF)
+        let mut text_parts = Vec::new();
+        while let Some(line) = lines.peek() {
+            if line.trim().is_empty() { break; }
+            text_parts.push(lines.next().unwrap().trim().to_string());
+        }
+        
+        if !text_parts.is_empty() && end_us > start_us {
+            // Remove HTML tags like <i>, </i>, <b>, </b>
+            let text = text_parts.join("\n")
+                .replace("<i>", "").replace("</i>", "")
+                .replace("<b>", "").replace("</b>", "")
+                .replace("<u>", "").replace("</u>", "");
+            entries.push(SrtEntry { start_us, end_us, text });
+        }
+    }
+
+    if entries.is_empty() {
+        return Err("SRT file is empty or cannot be parsed".to_string());
+    }
+    Ok(entries)
+}
+
+/// Build a simple text material for SRT subtitle
+fn make_srt_text_material(text: &str) -> (String, Value) {
+    let material_id = uid();
+    let content_json = json!({
+        "styles": [{
+            "fill": {
+                "content": {
+                    "solid": { "color": [1.0, 1.0, 1.0] }
+                }
+            },
+            "font": { "id": "", "path": "" },
+            "range": [0, text.chars().count()],
+            "size": 8.0,
+            "strokes": [{
+                "content": { "solid": { "alpha": 1.0, "color": [0.0, 0.0, 0.0] } },
+                "width": 0.04
+            }],
+            "useLetterColor": false,
+            "bold": false,
+            "italic": false,
+            "underline": false
+        }],
+        "text": text
+    });
+    let text_material = json!({
+        "id": material_id,
+        "content": serde_json::to_string(&content_json).unwrap_or_else(|_| "{\"text\":\"\"}".to_string()),
+        "typesetting": 0,
+        "alignment": 1,
+        "letter_spacing": 0.0,
+        "line_spacing": 0.02,
+        "line_feed": 1,
+        "line_max_width": 0.82,
+        "force_apply_line_max_width": false,
+        "check_flag": 7,
+        "type": "subtitle",
+        "global_alpha": 1.0
+    });
+    (material_id, text_material)
+}
+
+/// Build text segment for SRT
+fn make_srt_text_segment(material_id: &str, start: u64, end: u64) -> Value {
+    json!({
+        "cartoon": false,
+        "clip": {
+            "alpha": 1.0,
+            "flip": { "horizontal": false, "vertical": false },
+            "rotation": 0.0,
+            "scale": { "x": 1.0, "y": 1.0 },
+            "transform": { "x": 0.0, "y": 0.75 }
+        },
+        "common_keyframes": [],
+        "enable_adjust": false,
+        "enable_color_correct_adjust": false,
+        "enable_color_curves": true,
+        "enable_color_match_adjust": false,
+        "enable_color_wheels": true,
+        "enable_lut": true,
+        "enable_smart_color_adjust": false,
+        "extra_material_refs": [],
+        "group_id": "",
+        "hdr_settings": null,
+        "id": uid(),
+        "intensifies_audio": false,
+        "is_placeholder": false,
+        "is_tone_modify": false,
+        "keyframe_refs": [],
+        "last_nonzero_volume": 1.0,
+        "material_id": material_id,
+        "render_index": 14000,
+        "reverse": false,
+        "source_timerange": { "duration": end - start, "start": 0 },
+        "speed": 1.0,
+        "target_timerange": { "duration": end - start, "start": start },
+        "template_id": "",
+        "template_scene": "default",
+        "track_attribute": 0,
+        "track_render_index": 0,
+        "uniform_scale": { "on": true, "value": 1.0 },
+        "visible": true,
+        "volume": 1.0
+    })
 }
 
 #[derive(Deserialize)]
@@ -134,6 +327,18 @@ pub struct QuickCreateProjectFoldersRequest {
     pub filter_intensity: f64,
     #[serde(default)]
     pub effect_preset: String,
+    #[serde(default)]
+    pub animation_in: String,
+    #[serde(default)]
+    pub animation_out: String,
+    #[serde(default)]
+    pub animation_loop: String,
+    #[serde(default = "default_audio_fade_s")]
+    pub audio_fade_in_s: f64,
+    #[serde(default = "default_audio_fade_s")]
+    pub audio_fade_out_s: f64,
+    #[serde(default)]
+    pub audio_effect_preset: String,
     #[serde(default)]
     pub shared_audio_files: Vec<String>,
 }
@@ -342,6 +547,10 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
     let anim_out = materials::find_animation_preset(&request.animation_out);
     let anim_loop = materials::find_animation_preset(&request.animation_loop);
 
+    let audio_fade_in_us = seconds_to_us(request.audio_fade_in_s, 0.0, 5.0);
+    let audio_fade_out_us = seconds_to_us(request.audio_fade_out_s, 0.0, 5.0);
+    let audio_effect_preset = materials::find_audio_effect_preset(&request.audio_effect_preset);
+
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -367,16 +576,60 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
         ),
     );
 
+    // ── Cache status check ──
+    let mut cache_warnings: Vec<String> = Vec::new();
+    if let Some(preset) = transition_preset {
+        if resolve_effect_cache_path(preset.resource_id).is_empty() {
+            cache_warnings.push(format!("Transition '{}' ({})", preset.name, preset.resource_id));
+        }
+    }
+    if let Some(preset) = filter_preset {
+        if resolve_effect_cache_path(preset.resource_id).is_empty() {
+            cache_warnings.push(format!("Filter '{}' ({})", preset.name, preset.resource_id));
+        }
+    }
+    if let Some(preset) = effect_preset {
+        if resolve_effect_cache_path(preset.resource_id).is_empty() {
+            cache_warnings.push(format!("Effect '{}' ({})", preset.name, preset.resource_id));
+        }
+    }
+    for anim in [anim_in, anim_out, anim_loop].iter().flatten() {
+        if resolve_effect_cache_path(anim.resource_id).is_empty() {
+            cache_warnings.push(format!("Animation '{}' ({})", anim.name, anim.resource_id));
+        }
+    }
+    if !cache_warnings.is_empty() {
+        emit_log(app, &format!(
+            "[CACHE] ⚠ {} resource chưa có trong cache CapCut:",
+            cache_warnings.len()
+        ));
+        for w in &cache_warnings {
+            emit_log(app, &format!("  → {}", w));
+        }
+        emit_log(app, "[CACHE] Hãy mở CapCut và dùng thủ công mỗi effect/filter/transition 1 lần để cache, hoặc chọn loại khác đã có sẵn.");
+    } else {
+        let mut cached_count = 0;
+        if transition_preset.is_some() { cached_count += 1; }
+        if filter_preset.is_some() { cached_count += 1; }
+        if effect_preset.is_some() { cached_count += 1; }
+        cached_count += [anim_in, anim_out, anim_loop].iter().filter(|a| a.is_some()).count();
+        if cached_count > 0 {
+            emit_log(app, &format!("[CACHE] ✓ Tất cả {} resource đã có trong cache", cached_count));
+        }
+    }
+
     let mut vid_mats = Vec::new();
     let mut aud_mats = Vec::new();
     let mut speed_mats = Vec::new();
     let mut filter_mats = Vec::new();
     let mut effect_mats = Vec::new();
     let mut animation_mats = Vec::new();
+    let mut audio_fade_mats = Vec::new();
+    let mut audio_effect_mats = Vec::new();
     let mut vid_segs = Vec::new();
     let mut aud_segs = Vec::new();
-    let filter_segs = Vec::new();
-    let effect_segs = Vec::new();
+    let mut filter_segs: Vec<serde_json::Value> = Vec::new();
+    let mut effect_segs: Vec<serde_json::Value> = Vec::new();
     let mut transition_mats = Vec::new();
     let mut cursor: u64 = 0;
     let mut audio_idx: usize = 0;
@@ -538,11 +791,51 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
     let total_us = cursor;
 
     if total_us > 0 && !vid_segs.is_empty() {
+        // ── Filters: attach material ref to video segments + create filter track segments ──
         if let Some(preset) = filter_preset {
+            let mut seg_cursor: u64 = 0;
             for segment in &mut vid_segs {
+                let seg_dur = segment_duration_us(segment);
                 let (filter_id, filter_mat) = materials::make_filter_material(preset, filter_intensity);
+                // Attach to video segment's extra_material_refs
                 materials::attach_extra_material(segment, &filter_id);
+                // Also create a filter segment on a separate filter track
+                let filter_seg = serde_json::json!({
+                    "cartoon": false,
+                    "clip": null,
+                    "common_keyframes": [],
+                    "enable_adjust": false,
+                    "enable_color_correct_adjust": false,
+                    "enable_color_curves": true,
+                    "enable_color_match_adjust": false,
+                    "enable_color_wheels": true,
+                    "enable_lut": true,
+                    "enable_smart_color_adjust": false,
+                    "extra_material_refs": [],
+                    "group_id": "",
+                    "hdr_settings": null,
+                    "id": uid(),
+                    "intensifies_audio": false,
+                    "is_placeholder": false,
+                    "is_tone_modify": false,
+                    "keyframe_refs": [],
+                    "last_nonzero_volume": 1.0,
+                    "material_id": filter_id,
+                    "render_index": 0,
+                    "reverse": false,
+                    "source_timerange": { "duration": seg_dur, "start": 0 },
+                    "speed": 1.0,
+                    "target_timerange": { "duration": seg_dur, "start": seg_cursor },
+                    "template_id": "",
+                    "template_scene": "default",
+                    "track_attribute": 0,
+                    "track_render_index": 0,
+                    "visible": true,
+                    "volume": 1.0
+                });
+                filter_segs.push(filter_seg);
                 filter_mats.push(filter_mat);
+                seg_cursor += seg_dur;
             }
             emit_log(
                 app,
@@ -555,11 +848,51 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
             );
         }
 
+        // ── Effects: attach material ref to video segments + create effect track segments ──
         if let Some(preset) = effect_preset {
+            let mut seg_cursor: u64 = 0;
             for segment in &mut vid_segs {
+                let seg_dur = segment_duration_us(segment);
                 let (effect_id, effect_mat) = materials::make_effect_material(preset, 0);
+                // Attach to video segment's extra_material_refs
                 materials::attach_extra_material(segment, &effect_id);
+                // Also create an effect segment on a separate effect track
+                let effect_seg = serde_json::json!({
+                    "cartoon": false,
+                    "clip": null,
+                    "common_keyframes": [],
+                    "enable_adjust": false,
+                    "enable_color_correct_adjust": false,
+                    "enable_color_curves": true,
+                    "enable_color_match_adjust": false,
+                    "enable_color_wheels": true,
+                    "enable_lut": true,
+                    "enable_smart_color_adjust": false,
+                    "extra_material_refs": [],
+                    "group_id": "",
+                    "hdr_settings": null,
+                    "id": uid(),
+                    "intensifies_audio": false,
+                    "is_placeholder": false,
+                    "is_tone_modify": false,
+                    "keyframe_refs": [],
+                    "last_nonzero_volume": 1.0,
+                    "material_id": effect_id,
+                    "render_index": 11000,
+                    "reverse": false,
+                    "source_timerange": { "duration": seg_dur, "start": 0 },
+                    "speed": 1.0,
+                    "target_timerange": { "duration": seg_dur, "start": seg_cursor },
+                    "template_id": "",
+                    "template_scene": "default",
+                    "track_attribute": 0,
+                    "track_render_index": 0,
+                    "visible": true,
+                    "volume": 1.0
+                });
+                effect_segs.push(effect_seg);
                 effect_mats.push(effect_mat);
+                seg_cursor += seg_dur;
             }
             emit_log(app, &format!("[Effect] {} trên {} clip", preset.name, vid_segs.len()));
         }
@@ -591,25 +924,140 @@ fn build_project_internal(app: Option<&AppHandle>, request: BuildRequest) -> Res
     // Write auxiliary files (attachment_pc_common.json, draft_agency_config.json)
     write_auxiliary_files(&folder);
 
-    let content = draft_content::build(
+    // ── SRT subtitle import ──
+    let mut text_mats = Vec::new();
+    let mut text_segs = Vec::new();
+    if !request.srt_file.is_empty() {
+        match parse_srt(&request.srt_file) {
+            Ok(entries) => {
+                emit_log(app, &format!("[SRT] Đã parse {} subtitle từ {}", entries.len(), 
+                    Path::new(&request.srt_file).file_name().unwrap_or_default().to_string_lossy()));
+                for entry in &entries {
+                    let (mat_id, mat) = make_srt_text_material(&entry.text);
+                    text_mats.push(mat);
+                    let seg = make_srt_text_segment(&mat_id, entry.start_us, entry.end_us);
+                    text_segs.push(seg);
+                }
+            }
+            Err(e) => {
+                emit_log(app, &format!("[SRT] ⚠ Lỗi parse SRT: {}", e));
+            }
+        }
+    }
+
+    // ── Background Music (BGM) ──
+    let mut bgm_mats: Vec<serde_json::Value> = Vec::new();
+    let mut bgm_segs: Vec<serde_json::Value> = Vec::new();
+    let bgm_volume = clamp(request.bgm_volume, 0.0, 2.0);
+    if !request.bgm_file.is_empty() && total_us > 0 {
+        let bgm_dur = audio::get_duration_us(&request.bgm_file);
+        if bgm_dur > 0 {
+            let effective_dur = bgm_dur.min(total_us);
+            let (bgm_mid, bgm_mat) = materials::make_audio_material(&request.bgm_file, bgm_dur);
+            bgm_mats.push(bgm_mat);
+            let (bgm_seg, _bgm_speed_id, bgm_speed_mat) =
+                materials::make_audio_segment(&bgm_mid, effective_dur, 0, bgm_volume);
+            bgm_segs.push(bgm_seg);
+            speed_mats.push(bgm_speed_mat);
+            let bgm_name = Path::new(&request.bgm_file).file_name().unwrap_or_default().to_string_lossy();
+            emit_log(app, &format!(
+                "[BGM] {} ({:.1}s, {}%)",
+                bgm_name, effective_dur as f64 / 1e6, (bgm_volume * 100.0).round() as u64
+            ));
+        } else {
+            emit_log(app, "[BGM] ⚠ Không đọc được thời lượng file BGM");
+        }
+    }
+
+    let mut content = draft_content::build(
         &proj_id,
         &name,
         total_us,
         vid_mats,
-        aud_mats,
+        {
+            // Merge main audio mats + bgm mats
+            let mut all_aud = aud_mats;
+            all_aud.extend(bgm_mats);
+            all_aud
+        },
         transition_mats,
         filter_mats,
         effect_mats,
         speed_mats,
-        Vec::new(), // animation_mats
+        animation_mats,
         Vec::new(), // audio_fade_mats
         Vec::new(), // audio_effect_mats
         Vec::new(), // canvas_mats
+        text_mats,
         vid_segs,
         aud_segs,
         filter_segs,
         effect_segs,
+        text_segs,
     );
+
+    // ── Insert BGM as a separate audio track ──
+    if !bgm_segs.is_empty() {
+        if let Some(tracks) = content.get_mut("tracks").and_then(|v| v.as_array_mut()) {
+            tracks.push(json!({
+                "attribute": 0, "flag": 0, "id": Uuid::new_v4().to_string().to_uppercase(),
+                "is_default_name": true, "name": "", "segments": bgm_segs, "type": "audio"
+            }));
+        }
+    }
+
+    // ── Attach audio fade & effect to audio segments after building ──
+    if audio_fade_in_us > 0 || audio_fade_out_us > 0 {
+        let (fade_id, fade_mat) = materials::make_audio_fade(audio_fade_in_us, audio_fade_out_us);
+        audio_fade_mats.push(fade_mat);
+        // Attach to all audio segments via extra_material_refs
+        if let Some(tracks) = content.get_mut("tracks").and_then(Value::as_array_mut) {
+            for track in tracks.iter_mut() {
+                if track.get("type").and_then(Value::as_str) == Some("audio") {
+                    if let Some(segs) = track.get_mut("segments").and_then(Value::as_array_mut) {
+                        for seg in segs.iter_mut() {
+                            if let Some(refs) = seg.get_mut("extra_material_refs").and_then(Value::as_array_mut) {
+                                refs.push(json!(fade_id));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        emit_log(app, &format!("[AudioFade] in={:.1}s out={:.1}s", audio_fade_in_us as f64 / 1e6, audio_fade_out_us as f64 / 1e6));
+    }
+
+    if let Some(ae_preset) = audio_effect_preset {
+        let (ae_id, ae_mat) = materials::make_audio_effect(ae_preset);
+        audio_effect_mats.push(ae_mat);
+        // Attach to all audio segments
+        if let Some(tracks) = content.get_mut("tracks").and_then(Value::as_array_mut) {
+            for track in tracks.iter_mut() {
+                if track.get("type").and_then(Value::as_str) == Some("audio") {
+                    if let Some(segs) = track.get_mut("segments").and_then(Value::as_array_mut) {
+                        for seg in segs.iter_mut() {
+                            if let Some(refs) = seg.get_mut("extra_material_refs").and_then(Value::as_array_mut) {
+                                refs.push(json!(ae_id));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        emit_log(app, &format!("[AudioEffect] {}", ae_preset.name));
+    }
+
+    // Update materials in content
+    if !audio_fade_mats.is_empty() {
+        if let Some(arr) = content.get_mut("materials").and_then(|m| m.get_mut("audio_fades")).and_then(|v| v.as_array_mut()) {
+            arr.extend(audio_fade_mats);
+        }
+    }
+    if !audio_effect_mats.is_empty() {
+        if let Some(arr) = content.get_mut("materials").and_then(|m| m.get_mut("audio_effects")).and_then(|v| v.as_array_mut()) {
+            arr.extend(audio_effect_mats);
+        }
+    }
 
     let content_str = serde_json::to_string_pretty(&content).map_err(|e| format!("JSON error: {e}"))?;
 
@@ -669,9 +1117,15 @@ pub async fn quick_create_local(app: AppHandle, request: QuickCreateLocalRequest
         filter_preset: request.filter_preset,
         filter_intensity: request.filter_intensity,
         effect_preset: request.effect_preset,
-        animation_in: String::new(),
-        animation_out: String::new(),
-        animation_loop: String::new(),
+        animation_in: request.animation_in,
+        animation_out: request.animation_out,
+        animation_loop: request.animation_loop,
+        audio_fade_in_s: request.audio_fade_in_s,
+        audio_fade_out_s: request.audio_fade_out_s,
+        audio_effect_preset: request.audio_effect_preset,
+        srt_file: String::new(),
+        bgm_file: request.bgm_file,
+        bgm_volume: request.bgm_volume,
     };
 
     emit_log(
@@ -731,9 +1185,15 @@ pub async fn quick_create_project_folders(
             filter_preset: request.filter_preset.clone(),
             filter_intensity: request.filter_intensity,
             effect_preset: request.effect_preset.clone(),
-            animation_in: String::new(),
-            animation_out: String::new(),
-            animation_loop: String::new(),
+            animation_in: request.animation_in.clone(),
+            animation_out: request.animation_out.clone(),
+            animation_loop: request.animation_loop.clone(),
+            audio_fade_in_s: request.audio_fade_in_s,
+            audio_fade_out_s: request.audio_fade_out_s,
+            audio_effect_preset: request.audio_effect_preset.clone(),
+            srt_file: String::new(),
+            bgm_file: String::new(),
+            bgm_volume: 0.5,
         };
 
         match build_project_internal(Some(&app), build_request) {
@@ -763,6 +1223,83 @@ pub fn get_effects() -> Vec<materials::PresetInfo> {
 #[tauri::command]
 pub fn get_transitions() -> Vec<materials::PresetInfo> {
     materials::list_transition_presets()
+}
+
+#[derive(Serialize)]
+pub struct CacheStatusEntry {
+    pub key: String,
+    pub name: String,
+    pub resource_id: String,
+    pub cached: bool,
+    pub cache_path: String,
+    pub category: String,
+}
+
+#[tauri::command]
+pub fn check_cache_status() -> Vec<CacheStatusEntry> {
+    let mut entries = Vec::new();
+
+    // Transitions
+    for key in ["blend", "dissolve", "slide-left", "blur", "flash-white", "flash-black", "glitch", "color-dissolve", "slide-up", "zoom-in"] {
+        if let Some(preset) = materials::find_transition_preset(key) {
+            let cache_path = resolve_effect_cache_path(preset.resource_id);
+            entries.push(CacheStatusEntry {
+                key: key.to_string(),
+                name: preset.name.to_string(),
+                resource_id: preset.resource_id.to_string(),
+                cached: !cache_path.is_empty(),
+                cache_path,
+                category: "transition".to_string(),
+            });
+        }
+    }
+
+    // Filters
+    for preset in materials::list_filter_presets() {
+        if let Some(fp) = materials::find_filter_preset(preset.key) {
+            let cache_path = resolve_effect_cache_path(fp.resource_id);
+            entries.push(CacheStatusEntry {
+                key: fp.key.to_string(),
+                name: fp.name.to_string(),
+                resource_id: fp.resource_id.to_string(),
+                cached: !cache_path.is_empty(),
+                cache_path,
+                category: "filter".to_string(),
+            });
+        }
+    }
+
+    // Effects
+    for preset in materials::list_effect_presets() {
+        if let Some(ep) = materials::find_effect_preset(preset.key) {
+            let cache_path = resolve_effect_cache_path(ep.resource_id);
+            entries.push(CacheStatusEntry {
+                key: ep.key.to_string(),
+                name: ep.name.to_string(),
+                resource_id: ep.resource_id.to_string(),
+                cached: !cache_path.is_empty(),
+                cache_path,
+                category: "effect".to_string(),
+            });
+        }
+    }
+
+    // Animations
+    for preset in materials::list_animation_presets() {
+        if let Some(ap) = materials::find_animation_preset(preset.key) {
+            let cache_path = resolve_effect_cache_path(ap.resource_id);
+            entries.push(CacheStatusEntry {
+                key: ap.key.to_string(),
+                name: ap.name.to_string(),
+                resource_id: ap.resource_id.to_string(),
+                cached: !cache_path.is_empty(),
+                cache_path,
+                category: "animation".to_string(),
+            });
+        }
+    }
+
+    entries
 }
 
 #[cfg(test)]
@@ -832,6 +1369,13 @@ mod tests {
             filter_preset: "lofi-ii".to_string(),
             filter_intensity: 1.0,
             effect_preset: "light-glitch".to_string(),
+            animation_in: String::new(),
+            animation_out: String::new(),
+            animation_loop: String::new(),
+            audio_fade_in_s: 0.0,
+            audio_fade_out_s: 0.0,
+            audio_effect_preset: String::new(),
+            srt_file: String::new(),
         };
 
         let result = build_project_internal(None, request).expect("build project");

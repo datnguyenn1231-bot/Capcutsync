@@ -31,10 +31,12 @@ pub fn build(
     audio_fade_mats: Vec<Value>,
     audio_effect_mats: Vec<Value>,
     canvas_mats: Vec<Value>,
+    text_mats: Vec<Value>,
     vid_segs: Vec<Value>,
     aud_segs: Vec<Value>,
     filter_segs: Vec<Value>,
     effect_segs: Vec<Value>,
+    text_segs: Vec<Value>,
 ) -> Value {
     let platform = cc_platform();
     let ts = now_us();
@@ -60,6 +62,13 @@ pub fn build(
         tracks.push(json!({
             "attribute": 0, "flag": 0, "id": uid(), "is_default_name": true,
             "name": "", "segments": filter_segs, "type": "filter"
+        }));
+    }
+
+    if !text_segs.is_empty() {
+        tracks.push(json!({
+            "attribute": 0, "flag": 0, "id": uid(), "is_default_name": true,
+            "name": "", "segments": text_segs, "type": "text"
         }));
     }
 
@@ -125,7 +134,7 @@ pub fn build(
             "primary_color_wheels": [], "realtime_denoises": [],
             "shapes": [], "smart_crops": [], "smart_relights": [],
             "sound_channel_mappings": [], "speeds": speed_mats, "stickers": [],
-            "tail_leaders": [], "text_templates": [], "texts": [],
+            "tail_leaders": [], "text_templates": [], "texts": text_mats,
             "time_marks": [], "transitions": transition_mats, "video_effects": effect_mats,
             "video_trackings": [], "videos": vid_mats,
             "vocal_beautifys": [], "vocal_separations": [],

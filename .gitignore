@@ -11,6 +11,12 @@ node_modules
 dist
 dist-ssr
 *.local
+src-tauri/bundled/*
+!src-tauri/bundled/export_controller/
+src-tauri/bundled/export_controller/*
+!src-tauri/bundled/export_controller/.gitkeep
+src-tauri/scripts/build/
+src-tauri/scripts/__pycache__/
 
 # Editor directories and files
 .vscode/*

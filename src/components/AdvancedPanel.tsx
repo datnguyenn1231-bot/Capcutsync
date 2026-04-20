@@ -25,6 +25,12 @@ interface AdvancedPanelProps {
   onAnimationOutChange: (value: string) => void;
   animationLoop: string;
   onAnimationLoopChange: (value: string) => void;
+  audioFadeIn: number;
+  onAudioFadeInChange: (value: number) => void;
+  audioFadeOut: number;
+  onAudioFadeOutChange: (value: number) => void;
+  audioEffectPreset: string;
+  onAudioEffectPresetChange: (value: string) => void;
 }
 
 type HelpKey =
@@ -38,7 +44,9 @@ type HelpKey =
   | 'transition-duration'
   | 'anim-in'
   | 'anim-out'
-  | 'anim-loop';
+  | 'anim-loop'
+  | 'audio-fade'
+  | 'audio-effect';
 
 const autoPresets = [
   { label: 'Tắt', value: 'custom' },
@@ -97,6 +105,21 @@ const animLoopPresets = [
   { label: 'Rung', value: 'shake' },
 ];
 
+const audioFadePresets = [
+  { label: 'Tắt', value: 0 },
+  { label: '0.3s', value: 0.3 },
+  { label: '0.5s', value: 0.5 },
+  { label: '1.0s', value: 1.0 },
+];
+
+const audioEffectPresets = [
+  { label: 'Tắt', value: 'none' },
+  { label: 'Echo', value: 'echo' },
+  { label: 'Reverb', value: 'reverb' },
+  { label: 'Trầm', value: 'deep-voice' },
+  { label: 'Chipmunk', value: 'chipmunk' },
+];
+
 const helpContent: Record<HelpKey, { title: string; text: string }> = {
   auto: {
     title: 'Preset tự động',
@@ -141,6 +164,14 @@ const helpContent: Record<HelpKey, { title: string; text: string }> = {
   'anim-loop': {
     title: 'Animation lặp',
     text: 'Hiệu ứng chạy liên tục trong suốt clip. Thở (Breathe) zoom nhẹ, Lơ lửng (Float) dịch chuyển, Rung (Shake) tạo động.',
+  },
+  'audio-fade': {
+    title: 'Audio Fade',
+    text: 'Hiệu ứng tăng/giảm âm lượng ở đầu và cuối mỗi đoạn audio. Giúp chuyển đoạn mượt hơn, tránh bị ngắt đột ngột.',
+  },
+  'audio-effect': {
+    title: 'Giọng',
+    text: 'Hiệu ứng âm thanh áp lên audio. Echo tạo tiếng vang, Reverb tạo cảm giác phòng, Trầm làm giọng trầm hơn, Chipmunk làm giọng cao và nhanh.',
   },
 };
 
@@ -216,6 +247,12 @@ export function AdvancedPanel({
   onAnimationOutChange,
   animationLoop,
   onAnimationLoopChange,
+  audioFadeIn,
+  onAudioFadeInChange,
+  audioFadeOut,
+  onAudioFadeOutChange,
+  audioEffectPreset,
+  onAudioEffectPresetChange,
 }: AdvancedPanelProps) {
   const [openHelp, setOpenHelp] = useState<HelpKey | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -445,6 +482,75 @@ export function AdvancedPanel({
           ))}
         </div>
         {openHelp === 'anim-loop' && <HelpPopover helpKey="anim-loop" />}
+      </div>
+
+      {/* ── Audio Fade ── */}
+      <div className="quick-settings-row quick-settings-row-stack">
+        <div className="quick-settings-inline">
+          <SettingLabel
+            helpKey="audio-fade"
+            isOpen={openHelp === 'audio-fade'}
+            label="Fade In"
+            onToggle={toggleHelp}
+          />
+          <div className="quick-chip-group">
+            {audioFadePresets.map((preset) => (
+              <button
+                key={`fin-${preset.value}`}
+                type="button"
+                className={`quick-chip ${isActive(audioFadeIn, preset.value) ? 'active' : ''}`}
+                onClick={() => onAudioFadeInChange(preset.value)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          {openHelp === 'audio-fade' && <HelpPopover helpKey="audio-fade" />}
+        </div>
+        <div className="quick-settings-inline quick-settings-inline-duration">
+          <SettingLabel
+            helpKey="audio-fade"
+            isOpen={false}
+            label="Fade Out"
+            onToggle={toggleHelp}
+            subtle
+          />
+          <div className="quick-chip-group">
+            {audioFadePresets.map((preset) => (
+              <button
+                key={`fout-${preset.value}`}
+                type="button"
+                className={`quick-chip subtle ${isActive(audioFadeOut, preset.value) ? 'active' : ''}`}
+                onClick={() => onAudioFadeOutChange(preset.value)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Audio Effect ── */}
+      <div className="quick-settings-row">
+        <SettingLabel
+          helpKey="audio-effect"
+          isOpen={openHelp === 'audio-effect'}
+          label="Giọng"
+          onToggle={toggleHelp}
+        />
+        <div className="quick-chip-group">
+          {audioEffectPresets.map((preset) => (
+            <button
+              key={preset.value}
+              type="button"
+              className={`quick-chip ${audioEffectPreset === preset.value ? 'active' : ''}`}
+              onClick={() => onAudioEffectPresetChange(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        {openHelp === 'audio-effect' && <HelpPopover helpKey="audio-effect" />}
       </div>
 
       {/* ── Transitions ── */}

@@ -4,16 +4,9 @@ const TOOLS = [
   {
     icon: '🚀',
     name: 'AiOLauncher',
-    desc: 'Dịch sub, review film, xử lý nhanh trên web.',
+    desc: 'Dịch sub, lồng tiếng, review film.',
     cta: 'Mở tool',
     href: 'https://aiolauncher.netlify.app/',
-  },
-  {
-    icon: '🎨',
-    name: 'Prompt Studio',
-    desc: 'Tạo prompt đồng bộ nhân vật, thao tác trực quan.',
-    cta: 'Mở tool',
-    href: 'https://buihuubac.github.io/prompt-studio/',
   },
   {
     icon: '🔥',
@@ -37,12 +30,17 @@ export function BannerAds() {
     <section className="banner-section compact-links">
       <div className="banner-panel-head">
         <span className="banner-label compact">Công cụ liên quan</span>
-        <button className="banner-contact-link" onClick={() => openLink('https://zalo.me/0343866931')}>
-          💬 Zalo 0343.866.931
-        </button>
+        <div className="banner-contact-group">
+          <button className="banner-contact-link community" onClick={() => openLink('https://zalo.me/g/mtwzd48dthu7pidtrhjn')}>
+            👥 Cộng đồng Zalo
+          </button>
+          <button className="banner-contact-link" onClick={() => openLink('https://zalo.me/0343866931')}>
+            💬 Zalo 0343.866.931
+          </button>
+        </div>
       </div>
 
-      <div className="promo-card-list">
+      <div className="promo-card-list two-cols">
         {TOOLS.map((tool) => (
           <button key={tool.name} className="promo-card" onClick={() => openLink(tool.href)} title={tool.href}>
             <div className="promo-card-top">

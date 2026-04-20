@@ -1,4 +1,6 @@
 import type { AppTab } from '../types';
+import pepeGrin from '../assets/pepe_grin.png';
+import pepeSmug from '../assets/pepe_smug.png';
 
 interface HeaderBarProps {
   activeTab: AppTab;
@@ -16,7 +18,7 @@ export function HeaderBar({ activeTab, onTabChange }: HeaderBarProps) {
     <header className="header">
       <div className="header-content">
         <div className="header-left">
-          <span className="header-icon">⚡</span>
+          <img src={pepeGrin} alt="Pepe" className="header-pepe-icon" />
           <div>
             <h1 className="header-title">CapCut Sync Tool</h1>
             <p className="header-sub">AutoCapCut · Tạo Project · Export · Tự động · Nhanh · Chính xác</p>
@@ -38,6 +40,15 @@ export function HeaderBar({ activeTab, onTabChange }: HeaderBarProps) {
 
         <div className="header-right">
           <span className="header-version">v2.0</span>
+        </div>
+      </div>
+
+      <div className="header-credit-bar">
+        <div className="header-credit-inner">
+          <img src={pepeSmug} alt="Pepe" className="header-credit-pepe" />
+          <span className="header-credit-author">Tác giả: Đạt Nguyễn</span>
+          <span className="header-credit-divider">✦</span>
+          <span className="header-credit-notice">Tool Miễn Phí — Cấm Mua Bán Dưới Mọi Hình Thức</span>
         </div>
       </div>
     </header>

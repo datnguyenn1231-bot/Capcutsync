@@ -1,21 +1,38 @@
 import { open } from '@tauri-apps/plugin-dialog';
 import { useCallback, useState, type DragEvent } from 'react';
 
+interface FileFilter {
+  name: string;
+  extensions: string[];
+}
+
 interface PathInputProps {
   icon: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  fileMode?: boolean;
+  fileFilters?: FileFilter[];
 }
 
-export function PathInput({ icon, label, value, onChange, placeholder }: PathInputProps) {
+export function PathInput({ icon, label, value, onChange, placeholder, fileMode, fileFilters }: PathInputProps) {
   const [isDragOver, setIsDragOver] = useState(false);
 
-  const pickFolder = useCallback(async () => {
-    const selected = await open({ directory: true, title: `Chọn ${label}` });
-    if (selected) onChange(selected);
-  }, [label, onChange]);
+  const pickPath = useCallback(async () => {
+    if (fileMode) {
+      const selected = await open({
+        directory: false,
+        multiple: false,
+        title: `Chọn ${label}`,
+        filters: fileFilters,
+      });
+      if (selected) onChange(selected);
+    } else {
+      const selected = await open({ directory: true, title: `Chọn ${label}` });
+      if (selected) onChange(selected);
+    }
+  }, [label, onChange, fileMode, fileFilters]);
 
   const handleDragOver = (e: DragEvent) => {
     e.preventDefault();
@@ -53,13 +70,13 @@ export function PathInput({ icon, label, value, onChange, placeholder }: PathInp
           className="path-input"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder || 'Kéo thả thư mục vào đây hoặc nhấn folder'}
+          placeholder={placeholder || (fileMode ? 'Chọn file...' : 'Kéo thả thư mục vào đây hoặc nhấn folder')}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
         />
-        <button className="path-btn" onClick={pickFolder} title="Chọn thư mục">
-          📁
+        <button className="path-btn" onClick={pickPath} title={fileMode ? 'Chọn file' : 'Chọn thư mục'}>
+          {fileMode ? '📄' : '📁'}
         </button>
       </div>
       {!value && isDragOver && <span className="path-hint">Thả file vào đây</span>}

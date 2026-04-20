@@ -38,57 +38,61 @@ pub struct PresetInfo {
     pub name: &'static str,
 }
 
+// Filter IDs sourced from pyCapCut metadata (verified working)
+// CRITICAL: effect_id MUST equal resource_id for CapCut CDN resolution
 const FILTER_PRESETS: [FilterPreset; 4] = [
     FilterPreset {
         key: "lofi-ii",
-        name: "Lofi II",
-        effect_id: "7232216810031025468",
-        resource_id: "7232216810031025468",
+        name: "复古2",
+        effect_id: "7200967331189625345",
+        resource_id: "7200967331189625345",
     },
     FilterPreset {
         key: "vhs-iii",
         name: "VHS III",
-        effect_id: "7127669764905782542",
-        resource_id: "7127669764905782542",
+        effect_id: "6764669298095952396",
+        resource_id: "6764669298095952396",
     },
     FilterPreset {
         key: "cold-blue",
-        name: "Lạnh xanh",
-        effect_id: "7127618237117877518",
-        resource_id: "7127618237117877518",
+        name: "冷蓝",
+        effect_id: "7145435225860870657",
+        resource_id: "7145435225860870657",
     },
     FilterPreset {
         key: "retro-industrial",
-        name: "Retro công nghiệp",
-        effect_id: "7127608212483820837",
-        resource_id: "7127608212483820837",
+        name: "暗调",
+        effect_id: "7187785578010644994",
+        resource_id: "7187785578010644994",
     },
 ];
 
+// Effect IDs sourced from pyCapCut VideoSceneEffectType (verified working)
+// CRITICAL: effect_id MUST equal resource_id for CapCut CDN resolution
 const EFFECT_PRESETS: [EffectPreset; 4] = [
     EffectPreset {
         key: "light-glitch",
-        name: "Nhẹ lỗi sóng",
-        resource_id: "7425528929454133786",
-        effect_id: "86397588",
+        name: "弯曲故障",
+        resource_id: "7405167267996044550",
+        effect_id: "7405167267996044550",
     },
     EffectPreset {
         key: "bw-film",
-        name: "Film đen trắng",
-        resource_id: "7085992144627831326",
-        effect_id: "1691558",
+        name: "复古 DV",
+        resource_id: "7399470314947611909",
+        effect_id: "7399470314947611909",
     },
     EffectPreset {
         key: "gold-glow",
-        name: "Ánh vàng",
-        resource_id: "7444470107004211763",
-        effect_id: "95041384",
+        name: "发光",
+        resource_id: "7399472139515989254",
+        effect_id: "7399472139515989254",
     },
     EffectPreset {
         key: "shake-flash",
-        name: "Rung sáng",
-        resource_id: "7171697545154925069",
-        effect_id: "6733311",
+        name: "左右摇晃",
+        resource_id: "7395465237777960198",
+        effect_id: "7395465237777960198",
     },
 ];
 
@@ -141,74 +145,76 @@ pub fn list_transition_presets() -> Vec<PresetInfo> {
 }
 
 pub fn find_transition_preset(key: &str) -> Option<TransitionPreset> {
+    // Transition IDs sourced from pyCapCut TransitionType (verified working)
+    // CRITICAL: effect_id MUST equal resource_id for CapCut CDN resolution
     match key {
         "blend" => Some(TransitionPreset {
-            name: "Hòa trộn",
-            resource_id: "6914112332205396488",
-            effect_id: "1003369",
+            name: "叠化",
+            resource_id: "6724845717472416269",
+            effect_id: "6724845717472416269",
             default_duration_us: 1_000_000,
             is_overlap: true,
         }),
         "dissolve" => Some(TransitionPreset {
-            name: "Chuyển mờ",
-            resource_id: "6724845717472416269",
-            effect_id: "322577",
+            name: "色彩溶解",
+            resource_id: "6724846004274729480",
+            effect_id: "6724846004274729480",
             default_duration_us: 500_000,
             is_overlap: true,
         }),
         "slide-left" => Some(TransitionPreset {
-            name: "Trượt trái",
+            name: "向左",
             resource_id: "6724227717195108867",
-            effect_id: "359529",
+            effect_id: "6724227717195108867",
             default_duration_us: 500_000,
             is_overlap: false,
         }),
         "blur" => Some(TransitionPreset {
-            name: "Mờ mềm",
-            resource_id: "6911569618171597320",
-            effect_id: "4212596",
+            name: "转场-模糊",
+            resource_id: "6916426617455645186",
+            effect_id: "6916426617455645186",
             default_duration_us: 500_000,
             is_overlap: true,
         }),
         "flash-white" => Some(TransitionPreset {
-            name: "Flash trắng",
+            name: "闪白",
             resource_id: "6724845376098013708",
-            effect_id: "322575",
+            effect_id: "6724845376098013708",
             default_duration_us: 500_000,
             is_overlap: false,
         }),
         "flash-black" => Some(TransitionPreset {
-            name: "Flash đen",
+            name: "闪黑",
             resource_id: "6724239388189921806",
-            effect_id: "321493",
+            effect_id: "6724239388189921806",
             default_duration_us: 500_000,
             is_overlap: false,
         }),
         "glitch" => Some(TransitionPreset {
-            name: "Nhiễu sóng",
+            name: "故障",
             resource_id: "6725771847444468236",
-            effect_id: "2918080",
+            effect_id: "6725771847444468236",
             default_duration_us: 1_000_000,
             is_overlap: false,
         }),
         "color-dissolve" => Some(TransitionPreset {
-            name: "Hòa tan",
-            resource_id: "6724846004274729480",
-            effect_id: "322583",
+            name: "叠化",
+            resource_id: "6724845717472416269",
+            effect_id: "6724845717472416269",
             default_duration_us: 500_000,
             is_overlap: true,
         }),
         "slide-up" => Some(TransitionPreset {
-            name: "Trượt lên",
+            name: "上移",
             resource_id: "6724846395116753416",
-            effect_id: "2917279",
+            effect_id: "6724846395116753416",
             default_duration_us: 500_000,
             is_overlap: true,
         }),
         "zoom-in" => Some(TransitionPreset {
-            name: "Phóng to",
+            name: "推近",
             resource_id: "6724226861666144779",
-            effect_id: "359359",
+            effect_id: "6724226861666144779",
             default_duration_us: 1_000_000,
             is_overlap: false,
         }),
@@ -457,6 +463,10 @@ pub fn make_transition(preset: TransitionPreset, duration_us: Option<u64>) -> (S
     let id = uid();
     let duration = duration_us.unwrap_or(preset.default_duration_us);
 
+    // Do NOT include "path" field — CapCut Desktop auto-downloads resources when path is absent.
+    // Including path: "" causes "Couldn't download" errors.
+    // JSON structure matches pyCapCut Transition.export_json() exactly
+    // Do NOT add is_ai_transition or source_platform — they cause resolution failures
     let material = json!({
         "category_id": "",
         "category_name": "",
@@ -465,9 +475,7 @@ pub fn make_transition(preset: TransitionPreset, duration_us: Option<u64>) -> (S
         "id": id,
         "is_overlap": preset.is_overlap,
         "name": preset.name,
-        "path": "",
         "platform": "all",
-        "request_id": "",
         "resource_id": preset.resource_id,
         "type": "transition"
     });
@@ -479,6 +487,8 @@ pub fn make_filter_material(preset: FilterPreset, intensity: f64) -> (String, Va
     let id = uid();
     let value = intensity.clamp(0.0, 1.0);
 
+    // Do NOT include "path" field — CapCut auto-downloads when absent
+    // JSON structure matches pyCapCut Filter.export_json() exactly
     let material = json!({
         "adjust_params": [],
         "algorithm_artifact_path": "",
@@ -501,9 +511,7 @@ pub fn make_filter_material(preset: FilterPreset, intensity: f64) -> (String, Va
         "multi_language_current": "",
         "name": preset.name,
         "panel_id": "",
-        "path": "",
         "platform": "all",
-        "request_id": "",
         "resource_id": preset.resource_id,
         "source_platform": 1,
         "sub_type": "none",
@@ -519,6 +527,7 @@ pub fn make_filter_material(preset: FilterPreset, intensity: f64) -> (String, Va
 pub fn make_effect_material(preset: EffectPreset, apply_target_type: u8) -> (String, Value) {
     let id = uid();
 
+    // Do NOT include "path" field — CapCut auto-downloads when absent
     let material = json!({
         "adjust_params": [],
         "apply_target_type": apply_target_type,
@@ -531,10 +540,8 @@ pub fn make_effect_material(preset: EffectPreset, apply_target_type: u8) -> (Str
         "formula_id": "",
         "id": id,
         "name": preset.name,
-        "path": "",
         "platform": "all",
         "render_index": 11000,
-        "request_id": "",
         "resource_id": preset.resource_id,
         "source_platform": 0,
         "time_range": null,
@@ -580,74 +587,86 @@ pub struct AnimationPreset {
     pub default_duration_us: u64,
 }
 
-// Video Intro animations
+// Video Intro animations — IDs from pyJianYingDraft metadata
 const VIDEO_INTRO_PRESETS: [AnimationPreset; 5] = [
     AnimationPreset {
-        key: "fade-in", name: "Fade In",
-        resource_id: "6725427419498498573", effect_id: "359177",
+        // 渐显
+        key: "fade-in", name: "渐显",
+        resource_id: "6798320778182922760", effect_id: "624705",
         anim_type: "in", default_duration_us: 500_000,
     },
     AnimationPreset {
-        key: "zoom-in", name: "Zoom In",
-        resource_id: "6725427444106501639", effect_id: "359185",
+        // 放大
+        key: "zoom-in", name: "放大",
+        resource_id: "6798332733694153230", effect_id: "624751",
         anim_type: "in", default_duration_us: 500_000,
     },
     AnimationPreset {
-        key: "slide-left-in", name: "Slide Left In",
-        resource_id: "6725427537291271688", effect_id: "359229",
+        // 向左滑动
+        key: "slide-left-in", name: "向左滑动",
+        resource_id: "6798332871267324423", effect_id: "624747",
         anim_type: "in", default_duration_us: 500_000,
     },
     AnimationPreset {
-        key: "slide-up-in", name: "Slide Up In",
-        resource_id: "6725427555498727944", effect_id: "359237",
+        // 向上滑动
+        key: "slide-up-in", name: "向上滑动",
+        resource_id: "6798333487523828238", effect_id: "624739",
         anim_type: "in", default_duration_us: 500_000,
     },
     AnimationPreset {
-        key: "blur-in", name: "Blur In",
-        resource_id: "6946737249645498894", effect_id: "5229899",
+        // 动感放大
+        key: "blur-in", name: "动感放大",
+        resource_id: "6740867832570974733", effect_id: "431662",
         anim_type: "in", default_duration_us: 500_000,
     },
 ];
 
-// Video Outro animations
+// Video Outro animations — IDs from pyJianYingDraft metadata
 const VIDEO_OUTRO_PRESETS: [AnimationPreset; 4] = [
     AnimationPreset {
-        key: "fade-out", name: "Fade Out",
-        resource_id: "6725427419498498573", effect_id: "359179",
+        // 渐隐
+        key: "fade-out", name: "渐隐",
+        resource_id: "6798320902548230669", effect_id: "624707",
         anim_type: "out", default_duration_us: 500_000,
     },
     AnimationPreset {
-        key: "zoom-out", name: "Zoom Out",
-        resource_id: "6725427444106501639", effect_id: "359187",
+        // 放大
+        key: "zoom-out", name: "放大",
+        resource_id: "6798332801864176142", effect_id: "624749",
         anim_type: "out", default_duration_us: 500_000,
     },
     AnimationPreset {
-        key: "slide-left-out", name: "Slide Left Out",
-        resource_id: "6725427537291271688", effect_id: "359231",
+        // 向左滑动
+        key: "slide-left-out", name: "向左滑动",
+        resource_id: "6798332972098392584", effect_id: "624745",
         anim_type: "out", default_duration_us: 500_000,
     },
     AnimationPreset {
-        key: "slide-up-out", name: "Slide Up Out",
-        resource_id: "6725427555498727944", effect_id: "359239",
+        // 向上滑动
+        key: "slide-up-out", name: "向上滑动",
+        resource_id: "6798333612958683656", effect_id: "624737",
         anim_type: "out", default_duration_us: 500_000,
     },
 ];
 
-// Video Group animations
+// Video Group animations — IDs from pyJianYingDraft metadata
 const VIDEO_GROUP_PRESETS: [AnimationPreset; 3] = [
     AnimationPreset {
-        key: "breathe", name: "Breathe",
-        resource_id: "6818072814954508808", effect_id: "3437629",
+        // 回弹伸缩
+        key: "breathe", name: "回弹伸缩",
+        resource_id: "6795425591014199822", effect_id: "530249",
         anim_type: "group", default_duration_us: 0,
     },
     AnimationPreset {
-        key: "float", name: "Float",
-        resource_id: "6830133556989757959", effect_id: "3495541",
+        // 悠悠球
+        key: "float", name: "悠悠球",
+        resource_id: "6821451358101574152", effect_id: "717346",
         anim_type: "group", default_duration_us: 0,
     },
     AnimationPreset {
-        key: "shake", name: "Shake",
-        resource_id: "6830133515155820040", effect_id: "3495525",
+        // 左右抖动 (上下抖动 is intro-only, using 旋入晃动 for shake group)
+        key: "shake", name: "旋入晃动",
+        resource_id: "6789167874511475207", effect_id: "519840",
         anim_type: "group", default_duration_us: 0,
     },
 ];
@@ -678,17 +697,20 @@ pub fn find_animation_preset(key: &str) -> Option<AnimationPreset> {
 pub fn make_animation_material(animations: Vec<AnimationEntry>) -> (String, Value) {
     let id = uid();
     let anim_values: Vec<Value> = animations.iter().map(|a| {
+        // Do NOT include "path" field — CapCut auto-downloads when absent
         json!({
             "anim_adjust_params": null,
-            "platform": "all",
-            "panel": if a.anim_type == "loop" { "" } else { "video" },
+            "category_id": "",
+            "category_name": "",
+            "duration": a.duration,
+            "id": a.effect_id,
             "material_type": "video",
             "name": a.name,
-            "id": a.effect_id,
-            "type": a.anim_type,
+            "panel": "video",
+            "platform": "all",
             "resource_id": a.resource_id,
             "start": a.start,
-            "duration": a.duration
+            "type": a.anim_type
         })
     }).collect();
 

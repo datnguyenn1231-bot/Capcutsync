@@ -36,7 +36,7 @@ symphonia = { version = "0.5", features = ["all"] }
 
 [profile.release]
 strip = true
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 panic = "abort"
 opt-level = 3

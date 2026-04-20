@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { open as dialogOpen } from '@tauri-apps/plugin-dialog';
 import type {
   AutoDetectResult,
+  BatchBuildResult,
   BuildLog,
   BuildProgress,
   BuildRequest,
@@ -43,6 +45,12 @@ export function useProjectBuilder() {
   const [animationIn, setAnimationInState] = useState('none');
   const [animationOut, setAnimationOutState] = useState('none');
   const [animationLoop, setAnimationLoopState] = useState('none');
+  const [audioFadeIn, setAudioFadeInState] = useState(0);
+  const [audioFadeOut, setAudioFadeOutState] = useState(0);
+  const [audioEffectPreset, setAudioEffectPresetState] = useState('none');
+  const [srtFile, setSrtFileState] = useState('');
+  const [bgmFile, setBgmFileState] = useState('');
+  const [bgmVolume, setBgmVolumeState] = useState(0.5);
   const [logs, setLogs] = useState<string[]>([]);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [isBuilding, setIsBuilding] = useState(false);
@@ -157,6 +165,45 @@ export function useProjectBuilder() {
       setAnimationLoopState(value);
     },
     [markCustom],
+  );
+
+  const setAudioFadeIn = useCallback(
+    (value: number) => {
+      markCustom();
+      setAudioFadeInState(value);
+    },
+    [markCustom],
+  );
+
+  const setAudioFadeOut = useCallback(
+    (value: number) => {
+      markCustom();
+      setAudioFadeOutState(value);
+    },
+    [markCustom],
+  );
+
+  const setAudioEffectPreset = useCallback(
+    (value: string) => {
+      markCustom();
+      setAudioEffectPresetState(value);
+    },
+    [markCustom],
+  );
+
+  const setSrtFile = useCallback((value: string) => {
+    setSrtFileState(value);
+  }, []);
+
+  const setBgmFile = useCallback((value: string) => {
+    setBgmFileState(value);
+  }, []);
+
+  const setBgmVolume = useCallback(
+    (value: number) => {
+      setBgmVolumeState(clamp(value, 0, 1));
+    },
+    [],
   );
 
   const applyAutoPreset = useCallback(
@@ -404,6 +451,12 @@ export function useProjectBuilder() {
         animation_in: animationIn === 'none' ? '' : animationIn,
         animation_out: animationOut === 'none' ? '' : animationOut,
         animation_loop: animationLoop === 'none' ? '' : animationLoop,
+        audio_fade_in_s: audioFadeIn,
+        audio_fade_out_s: audioFadeOut,
+        audio_effect_preset: audioEffectPreset === 'none' ? '' : audioEffectPreset,
+        srt_file: srtFile,
+        bgm_file: bgmFile,
+        bgm_volume: bgmVolume,
       };
 
       const result = await invoke<BuildResult>('build_project', { request });
@@ -439,6 +492,10 @@ export function useProjectBuilder() {
     animationIn,
     animationOut,
     animationLoop,
+    audioFadeIn,
+    audioFadeOut,
+    audioEffectPreset,
+    srtFile,
     autoPreset,
   ]);
 
@@ -464,6 +521,65 @@ export function useProjectBuilder() {
       setIsBuilding(false);
     }
   }, [draftFolder, isBuilding, clearLogs, addLog]);
+
+  const batchBuild = useCallback(async () => {
+    if (isBuilding) return;
+    if (!draftFolder) {
+      setStatus({ text: 'Chọn thư mục CapCut Draft trước!', type: 'error' });
+      return;
+    }
+
+    const selected = await dialogOpen({
+      directory: true,
+      multiple: true,
+      title: 'Chọn các thư mục chứa ảnh/video để tạo batch project',
+    });
+
+    if (!selected || (Array.isArray(selected) && selected.length === 0)) return;
+
+    const folders = Array.isArray(selected) ? selected : [selected];
+
+    setIsBuilding(true);
+    clearLogs();
+    addLog(`[BATCH] Tạo ${folders.length} projects...`);
+    setStatus({ text: `Đang batch build ${folders.length} folders...`, type: 'working' });
+
+    try {
+      const result = await invoke<BatchBuildResult>('quick_create_project_folders', {
+        request: {
+          folders,
+          draft_folder: draftFolder,
+          project_name_prefix: projectName || 'Batch',
+          default_image_duration_s: defaultImageDuration,
+          audio_volume: audioVolume,
+          video_speed: videoSpeed,
+          transition_preset: transitionPreset,
+          transition_duration_s: transitionDuration,
+          filter_preset: filterPreset === 'none' ? '' : filterPreset,
+          effect_preset: effectPreset === 'none' ? '' : effectPreset,
+          audio_fade_in_s: audioFadeIn,
+          audio_fade_out_s: audioFadeOut,
+          audio_effect_preset: audioEffectPreset === 'none' ? '' : audioEffectPreset,
+        },
+      });
+
+      addLog(`[BATCH] ✅ Tạo ${result.created_count} | ⏭ Bỏ qua ${result.skipped_count}`);
+      for (const skip of result.skipped) {
+        addLog(`  ⏭ ${skip}`);
+      }
+      setStatus({ text: `Batch xong! ${result.created_count} project. Tắt rồi mở lại CapCut.`, type: 'success' });
+    } catch (err: any) {
+      addLog(`[ERROR] ${err}`);
+      setStatus({ text: 'Lỗi batch build - xem log', type: 'error' });
+    } finally {
+      setIsBuilding(false);
+    }
+  }, [
+    isBuilding, draftFolder, projectName, clearLogs, addLog,
+    defaultImageDuration, audioVolume, videoSpeed,
+    transitionPreset, transitionDuration, filterPreset, effectPreset,
+    audioFadeIn, audioFadeOut, audioEffectPreset,
+  ]);
 
   return {
     mediaFolder,
@@ -496,6 +612,18 @@ export function useProjectBuilder() {
     setAnimationOut,
     animationLoop,
     setAnimationLoop,
+    audioFadeIn,
+    setAudioFadeIn,
+    audioFadeOut,
+    setAudioFadeOut,
+    audioEffectPreset,
+    setAudioEffectPreset,
+    srtFile,
+    setSrtFile,
+    bgmFile,
+    setBgmFile,
+    bgmVolume,
+    setBgmVolume,
     logs,
     progress,
     isBuilding,
@@ -504,6 +632,7 @@ export function useProjectBuilder() {
     dropSummary,
     isDropActive,
     build,
+    batchBuild,
     repair,
     clearLogs,
   };

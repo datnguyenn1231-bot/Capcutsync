@@ -1697,10 +1697,12 @@ pub fn create_draft(request: CreateDraftRequest) -> Result<DraftSnapshot, String
         Vec::new(), // audio_fade_mats
         Vec::new(), // audio_effect_mats
         Vec::new(), // canvas_mats
+        Vec::new(), // text_mats
         Vec::new(),
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        Vec::new(), // text_segs
     );
     content["canvas_config"]["width"] = json!(request.width.max(1));
     content["canvas_config"]["height"] = json!(request.height.max(1));

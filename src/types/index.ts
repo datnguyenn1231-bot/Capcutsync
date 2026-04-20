@@ -29,6 +29,12 @@ export interface BuildRequest {
   animation_in?: string;
   animation_out?: string;
   animation_loop?: string;
+  audio_fade_in_s?: number;
+  audio_fade_out_s?: number;
+  audio_effect_preset?: string;
+  srt_file?: string;
+  bgm_file?: string;
+  bgm_volume?: number;
 }
 
 export interface BuildResult {
@@ -92,6 +98,7 @@ export interface BatchBuildResult {
 
 export interface AutoExportRequest {
   draft_name: string;
+  draft_rank?: number;
   output_path?: string;
   app_type?: string;
   resolution?: string;
@@ -104,6 +111,20 @@ export interface AutoExportRequest {
 export interface ExportProgress {
   status: string;
   progress: number;
+  message?: string;
+  output_path?: string;
+}
+
+export type ExportQueueStatus =
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'error'
+  | 'cancelled';
+
+export interface ExportQueueItem extends DraftInfo {
+  queue_id: string;
+  status: ExportQueueStatus;
   message?: string;
   output_path?: string;
 }
